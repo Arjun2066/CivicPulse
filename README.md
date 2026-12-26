@@ -4,6 +4,7 @@
 ### Mumbai Hyperlocal Civic Intelligence Command Center
 
 *An open-source, spatial mapping dashboard for reporting, tracking, and resolving potholes, waterlogging, streetlight outages, and drainage issues across Mumbai wards.*
+App is Live:- https://civic-pulse-gamma-six.vercel.app/
 
 [![SWoC '27](https://img.shields.io/badge/Program-SWoC_'27-06b6d4?style=for-the-badge&logo=github&logoColor=white)](https://github.com/CoderSoham345/CivicPulse)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981?style=for-the-badge)](LICENSE)
