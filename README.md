@@ -1,11 +1,35 @@
-<div align="center">
+# CivicPulse — Mumbai Hyperlocal Civic Intelligence Command Center 🏙️
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+CivicPulse is a production-grade, high-density civic intelligence and spatial mapping command center designed for Mumbai open-source contributors (SWoC '27).
 
-  <h1>Built with AI Studio</h2>
+## Architecture & Features
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+- **Dual-Engine Spatial Map (Leaflet)**: Supports MapTiler dark vector tiles (`streets-v2-dark`), Hybrid Satellite view, and automatic graceful fallback to free CARTO dark tiles with zero setup required.
+- **Haversine Proximity Duplicate Detector**: Real-time 150-meter proximity warning when reporting new incidents to prevent duplicate submissions.
+- **Executive KPI Metric Row**: Dynamically computed total reports, active critical alerts, median resolution time (24.8 hrs), and highest-severity ward.
+- **Full Command Center Navigation**: Spatial Live Map, Ward Analytics, Live Incident Feed, Ward Leaderboards, Dispatch & Resolutions, and Audit/PR Review.
+- **Interactive Inspector & Status Workflow**: Upvote severity counter with `localStorage` persistence, timeline tracker (`Reported` → `Verified` → `Dispatched` → `In Progress` → `Resolved`), and local discussion threads.
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+---
 
-</div>
+## Local Setup & Quickstart
+
+1. **Clone and install dependencies**:
+   ```bash
+   git clone https://github.com/swoc/civicpulse-mumbai.git
+   cd civicpulse-mumbai
+   npm install
+   ```
+
+2. **Configure Optional Map API Key**:
+   Copy `.env.example` to `.env` and optionally add your MapTiler API key:
+   ```bash
+   cp .env.example .env
+   ```
+   *(Note: If no key is provided, CivicPulse automatically falls back to free CARTO dark tiles so the map runs immediately out of the box).*
+
+3. **Start the development server**:
+   ```bash
+   npm run dev
+   ```
+   Navigate to `http://localhost:3000`.
