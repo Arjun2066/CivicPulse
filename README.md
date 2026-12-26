@@ -1,35 +1,61 @@
-# CivicPulse — Mumbai Hyperlocal Civic Intelligence Command Center 🏙️
+<div align="center">
 
-CivicPulse is a production-grade, high-density civic intelligence and spatial mapping command center designed for Mumbai open-source contributors (SWoC '27).
+# 🏙️ CivicPulse
+### Mumbai Hyperlocal Civic Intelligence Command Center
 
-## Architecture & Features
+*An open-source, spatial mapping dashboard for reporting, tracking, and resolving potholes, waterlogging, streetlight outages, and drainage issues across Mumbai wards.*
 
-- **Dual-Engine Spatial Map (Leaflet)**: Supports MapTiler dark vector tiles (`streets-v2-dark`), Hybrid Satellite view, and automatic graceful fallback to free CARTO dark tiles with zero setup required.
-- **Haversine Proximity Duplicate Detector**: Real-time 150-meter proximity warning when reporting new incidents to prevent duplicate submissions.
-- **Executive KPI Metric Row**: Dynamically computed total reports, active critical alerts, median resolution time (24.8 hrs), and highest-severity ward.
-- **Full Command Center Navigation**: Spatial Live Map, Ward Analytics, Live Incident Feed, Ward Leaderboards, Dispatch & Resolutions, and Audit/PR Review.
-- **Interactive Inspector & Status Workflow**: Upvote severity counter with `localStorage` persistence, timeline tracker (`Reported` → `Verified` → `Dispatched` → `In Progress` → `Resolved`), and local discussion threads.
+[![SWoC '27](https://img.shields.io/badge/Program-SWoC_'27-06b6d4?style=for-the-badge&logo=github&logoColor=white)](https://github.com/CoderSoham345/CivicPulse)
+[![License: MIT](https://img.shields.io/badge/License-MIT-10b981?style=for-the-badge)](LICENSE)
+[![TypeScript](https://img.shields.io/badge/TypeScript-99.3%25-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](#tech-stack)
+[![React](https://img.shields.io/badge/React-Vite-61DAFB?style=for-the-badge&logo=react&logoColor=black)](#tech-stack)
+[![Leaflet](https://img.shields.io/badge/Maps-Leaflet-199900?style=for-the-badge&logo=leaflet&logoColor=white)](#architecture--features)
+
+[![GitHub Stars](https://img.shields.io/github/stars/CoderSoham345/CivicPulse?style=flat-square&color=f59e0b)](https://github.com/CoderSoham345/CivicPulse/stargazers)
+[![GitHub Issues](https://img.shields.io/github/issues/CoderSoham345/CivicPulse?style=flat-square&color=ef4444)](https://github.com/CoderSoham345/CivicPulse/issues)
+[![GitHub PRs](https://img.shields.io/github/issues-pr/CoderSoham345/CivicPulse?style=flat-square&color=8b5cf6)](https://github.com/CoderSoham345/CivicPulse/pulls)
+
+</div>
 
 ---
 
-## Local Setup & Quickstart
+## ✨ Architecture & Features
 
-1. **Clone and install dependencies**:
-   ```bash
-   git clone https://github.com/swoc/civicpulse-mumbai.git
-   cd civicpulse-mumbai
-   npm install
-   ```
+| Feature | What It Does |
+| :--- | :--- |
+| 🗺️ **Dual-Engine Spatial Map** | Powered by Leaflet with **MapTiler dark vector tiles** (`streets-v2-dark`), **Hybrid Satellite** view, and automatic fallback to free **CARTO dark tiles** — zero setup required. |
+| 📍 **Haversine Proximity Detector** | Real-time **150-meter duplicate warning** when reporting new incidents to keep the ward map clean and accurate. |
+| 📊 **Executive KPI Metric Row** | Dynamically computed total reports, active critical alerts, median resolution time (`24.8 hrs`), and highest-severity ward tracker. |
+| 🧭 **Full Command Center Navigation** | Switch seamlessly across *Spatial Live Map*, *Ward Analytics*, *Live Incident Feed*, *Ward Leaderboards*, *Dispatch & Resolutions*, and *Audit & PR Review*. |
+| ⚡ **Interactive Inspector & Pipeline** | Live upvote severity counter with `localStorage` persistence, local discussion threads, and a 5-stage resolution pipeline: **`Reported` → `Verified` → `Dispatched` → `In Progress` → `Resolved`**. |
 
-2. **Configure Optional Map API Key**:
-   Copy `.env.example` to `.env` and optionally add your MapTiler API key:
-   ```bash
-   cp .env.example .env
-   ```
-   *(Note: If no key is provided, CivicPulse automatically falls back to free CARTO dark tiles so the map runs immediately out of the box).*
+---
 
-3. **Start the development server**:
-   ```bash
-   npm run dev
-   ```
-   Navigate to `http://localhost:3000`.
+## 🛠️ Tech Stack
+
+<div align="center">
+
+![React](https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-007ACC?style=for-the-badge&logo=typescript&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white)
+![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)
+![Leaflet](https://img.shields.io/badge/Leaflet-199900?style=for-the-badge&logo=leaflet&logoColor=white)
+
+</div>
+
+---
+
+## 🚀 Local Setup & Quickstart
+
+No API keys or `.env` files are required to run locally — CivicPulse automatically falls back to free CARTO dark tiles out of the box.
+
+```bash
+# 1. Clone the repository
+git clone [https://github.com/CoderSoham345/CivicPulse.git](https://github.com/CoderSoham345/CivicPulse.git)
+cd CivicPulse
+
+# 2. Install dependencies
+npm install
+
+# 3. Start the development server
+npm run dev
