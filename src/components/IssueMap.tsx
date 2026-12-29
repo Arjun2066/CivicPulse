@@ -3,6 +3,7 @@ import L from 'leaflet';
 import { CivicIssue, IssueCategory } from '../types/issue';
 import { Radio, Layers, Flame, MapPin } from 'lucide-react';
 import { getHeatmapPoints, WeightedHeatmapLayer } from '../utils/heatmap';
+import { buildIssuePopupHtml, buildIssueTooltipHtml } from '../utils/sanitize';
 
 interface IssueMapProps {
   issues: CivicIssue[];
@@ -170,25 +171,10 @@ export const IssueMap: React.FC<IssueMapProps> = ({
         fillOpacity: isSelected ? 0.95 : 0.85
       });
 
-      const popupContent = `
-        <div style="font-family: inherit; min-width: 220px; padding: 4px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-            <span style="font-size: 10px; text-transform: uppercase; font-weight: 700; color: ${color};">${issue.category}</span>
-            <span style="font-size: 10px; padding: 2px 6px; border-radius: 9999px; background: rgba(255,255,255,0.1); color: #cbd5e1;">${issue.status}</span>
-          </div>
-          <h4 style="font-size: 13px; font-weight: 600; color: #f8fafc; margin: 0 0 4px 0;">${issue.title}</h4>
-          <p style="font-size: 11px; color: #94a3b8; margin: 0 0 6px 0;">📍 ${issue.ward} • ${issue.landmark}</p>
-          <div style="display: flex; justify-content: space-between; font-size: 11px; border-top: 1px solid rgba(255,255,255,0.1); pt: 4px;">
-            <span style="color: #38bdf8; font-weight: 600;">▲ ${issue.upvotes} upvotes</span>
-            <span style="color: #64748b;">Click to inspect</span>
-          </div>
-        </div>
-      `;
+      const popupContent = buildIssuePopupHtml(issue, color);
 
       circleMarker.bindTooltip(
-        `<div style="background: rgba(15, 23, 42, 0.95); color: #f8fafc; padding: 5px 10px; border-radius: 8px; font-size: 11px; border: 1px solid rgba(6, 182, 212, 0.4); font-weight: 600; box-shadow: 0 4px 12px rgba(0,0,0,0.5);">
-          📍 ${issue.title} • ${issue.upvotes} ▲ • ${issue.severity.toUpperCase()}
-        </div>`,
+        buildIssueTooltipHtml(issue),
         { direction: 'top', offset: [0, -6] }
       );
 
