@@ -12,6 +12,8 @@ interface IssueMapProps {
   isPickingLocation: boolean;
   onPickLocation: (lat: number, lng: number) => void;
   pickedLocation?: { lat: number; lng: number } | null;
+  selectedCategoryFilter: IssueCategory | 'all';
+  onCategoryChange: (category: IssueCategory | 'all') => void;
 }
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -28,7 +30,9 @@ export const IssueMap: React.FC<IssueMapProps> = ({
   onSelectIssue,
   isPickingLocation,
   onPickLocation,
-  pickedLocation
+  pickedLocation,
+  selectedCategoryFilter,
+  onCategoryChange
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -39,7 +43,6 @@ export const IssueMap: React.FC<IssueMapProps> = ({
 
   const [mapStyle, setMapStyle] = useState<'dark' | 'satellite'>('dark');
   const [displayMode, setDisplayMode] = useState<'pins' | 'heatmap' | 'both'>('both');
-  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<IssueCategory | 'all'>('all');
 
   const apiKey = import.meta.env.VITE_MAP_API_KEY || 'T7nf6Xv8AjTAihJA5Zad';
 
@@ -262,7 +265,7 @@ export const IssueMap: React.FC<IssueMapProps> = ({
             <button
               key={cat.key}
               aria-pressed={isActive}
-              onClick={() => setSelectedCategoryFilter(cat.key as any)}
+              onClick={() => onCategoryChange(cat.key as IssueCategory | 'all')}
               className={`px-3 py-1 rounded-xl text-xs font-medium whitespace-nowrap transition border flex items-center gap-1.5 ${
                 isActive
                   ? 'bg-cyan-600 text-white border-cyan-400 shadow-md shadow-cyan-600/30'

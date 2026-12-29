@@ -1,15 +1,20 @@
 import React from 'react';
-import { CivicIssue } from '../types/issue';
-import { ClipboardList, MapPin, ThumbsUp, ShieldCheck } from 'lucide-react';
+import { CivicIssue, IssueCategory } from '../types/issue';
+import { ClipboardList, MapPin, ThumbsUp, ShieldCheck, Download } from 'lucide-react';
+import { downloadIssues } from '../utils/export';
 
 interface IncidentFeedViewProps {
   issues: CivicIssue[];
+  categoryFilter: IssueCategory | 'all';
+  onClearCategory: () => void;
   onSelectIssue: (issue: CivicIssue) => void;
   onJumpToMap: () => void;
 }
 
 export const IncidentFeedView: React.FC<IncidentFeedViewProps> = ({
   issues,
+  categoryFilter,
+  onClearCategory,
   onSelectIssue,
   onJumpToMap
 }) => {
@@ -20,6 +25,26 @@ export const IncidentFeedView: React.FC<IncidentFeedViewProps> = ({
           <ClipboardList className="w-5 h-5 text-cyan-400" /> Live Incident Feed & Contributor Logs
         </h2>
         <p className="text-xs text-slate-400 mb-6">Complete chronological list of all hyperlocal Mumbai civic incidents.</p>
+
+        {categoryFilter !== 'all' && (
+          <button type="button" onClick={onClearCategory} className="mb-3 text-xs font-bold text-cyan-400 hover:underline">
+            Category: {categoryFilter} (clear)
+          </button>
+        )}
+
+        <div className="flex gap-2 mb-4">
+          {(['csv', 'json'] as const).map((format) => (
+            <button
+              key={format}
+              type="button"
+              disabled={issues.length === 0}
+              onClick={() => downloadIssues(issues, format)}
+              className="px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs font-bold text-slate-200 hover:border-cyan-500/50 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 transition"
+            >
+              <Download className="w-3.5 h-3.5" /> Export {format.toUpperCase()}
+            </button>
+          ))}
+        </div>
 
         <div className="space-y-3">
           {issues.map((i) => (

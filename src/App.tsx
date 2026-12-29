@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useTransition } from 'react';
-import { CivicIssue, IssueStatus } from './types/issue';
+import { CivicIssue, IssueCategory, IssueStatus } from './types/issue';
 import { INITIAL_ISSUES } from './data/seedIssues';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
@@ -39,6 +39,7 @@ export default function App() {
   const [selectedWard, setSelectedWard] = useState<string>('All Wards');
   const [timeframe, setTimeframe] = useState<string>('All');
   const [severityFilter, setSeverityFilter] = useState<string>('All');
+  const [categoryFilter, setCategoryFilter] = useState<IssueCategory | 'all'>('all');
 
   const [isReportModalOpen, setIsReportModalOpen] = useState<boolean>(false);
   const [isPickingLocation, setIsPickingLocation] = useState<boolean>(false);
@@ -76,6 +77,11 @@ export default function App() {
     }
     return true;
   });
+
+  // The map applies the category itself so that its chip counts stay correct.
+  const feedIssues = filteredIssues.filter(
+    issue => categoryFilter === 'all' || issue.category === categoryFilter
+  );
 
   const handleUpvote = (id: string) => {
     setIssues(prev =>
@@ -171,6 +177,8 @@ export default function App() {
                     isPickingLocation={isPickingLocation}
                     onPickLocation={handlePickLocation}
                     pickedLocation={pickedLocation}
+                    selectedCategoryFilter={categoryFilter}
+                    onCategoryChange={setCategoryFilter}
                   />
                 </div>
 
@@ -192,7 +200,9 @@ export default function App() {
           {activeTab === 'analytics' && <AnalyticsView issues={issues} />}
           {activeTab === 'feed' && (
             <IncidentFeedView
-              issues={filteredIssues}
+              issues={feedIssues}
+              categoryFilter={categoryFilter}
+              onClearCategory={() => setCategoryFilter('all')}
               onSelectIssue={selectIssue}
               onJumpToMap={() => setActiveTab('map')}
             />
