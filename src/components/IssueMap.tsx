@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
-import { CivicIssue, IssueCategory } from '../types/issue';
+import { CivicIssue } from '../types/issue';
+import type { CategoryFilter } from '../utils/viewState';
 import { Radio, Layers, Flame, MapPin } from 'lucide-react';
 import { getHeatmapPoints, WeightedHeatmapLayer } from '../utils/heatmap';
 import { buildIssuePopupHtml, buildIssueTooltipHtml } from '../utils/sanitize';
@@ -8,6 +9,9 @@ import { buildIssuePopupHtml, buildIssueTooltipHtml } from '../utils/sanitize';
 interface IssueMapProps {
   issues: CivicIssue[];
   selectedIssueId: string | null;
+  focusSelectedIssue: boolean;
+  selectedCategoryFilter: CategoryFilter;
+  onCategoryChange: (category: CategoryFilter) => void;
   onSelectIssue: (issue: CivicIssue) => void;
   isPickingLocation: boolean;
   onPickLocation: (lat: number, lng: number) => void;
@@ -25,6 +29,9 @@ const CATEGORY_COLORS: Record<string, string> = {
 export const IssueMap: React.FC<IssueMapProps> = ({
   issues,
   selectedIssueId,
+  focusSelectedIssue,
+  selectedCategoryFilter,
+  onCategoryChange,
   onSelectIssue,
   isPickingLocation,
   onPickLocation,
@@ -39,7 +46,6 @@ export const IssueMap: React.FC<IssueMapProps> = ({
 
   const [mapStyle, setMapStyle] = useState<'dark' | 'satellite'>('dark');
   const [displayMode, setDisplayMode] = useState<'pins' | 'heatmap' | 'both'>('both');
-  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<IssueCategory | 'all'>('all');
 
   const apiKey = import.meta.env.VITE_MAP_API_KEY || 'T7nf6Xv8AjTAihJA5Zad';
 
@@ -182,12 +188,30 @@ export const IssueMap: React.FC<IssueMapProps> = ({
 
       circleMarker.on('click', () => {
         onSelectIssue(issue);
-        map.setView([issue.lat, issue.lng], Math.max(map.getZoom(), 14), { animate: true });
+        if (issue.id === selectedIssueId) {
+          map.setView([issue.lat, issue.lng], Math.max(map.getZoom(), 14), { animate: true });
+        }
       });
 
       layerGroup.addLayer(circleMarker);
     });
   }, [issues, selectedIssueId, onSelectIssue, selectedCategoryFilter, displayMode]);
+
+  // A restored or externally selected issue is focused once its map exists.
+  // If filters hide it, keep the inspector open without panning to a hidden
+  // marker. It will be focused when the matching marker becomes visible.
+  const selectedMapIssue = issues.find(issue =>
+    issue.id === selectedIssueId &&
+    (selectedCategoryFilter === 'all' || issue.category === selectedCategoryFilter)
+  );
+  const focusId = selectedMapIssue?.id;
+  const focusLat = selectedMapIssue?.lat;
+  const focusLng = selectedMapIssue?.lng;
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || !focusSelectedIssue || !focusId || focusLat === undefined || focusLng === undefined) return;
+    map.setView([focusLat, focusLng], Math.max(map.getZoom(), 14), { animate: false });
+  }, [focusSelectedIssue, focusId, focusLat, focusLng]);
 
   const categoryCounts = {
     all: issues.length,
@@ -249,20 +273,20 @@ export const IssueMap: React.FC<IssueMapProps> = ({
       {/* Category Filter Chips Bar */}
       <div className="px-5 py-2.5 bg-slate-950/80 border-b border-slate-800/80 flex items-center gap-2 overflow-x-auto scrollbar-none">
         <span className="text-[10px] uppercase font-bold text-slate-500 mr-1">Filter:</span>
-        {[
+        {([
           { key: 'all', label: 'All Incidents', count: categoryCounts.all },
           { key: 'pothole', label: 'Potholes', count: categoryCounts.pothole },
           { key: 'waterlogging', label: 'Waterlogging', count: categoryCounts.waterlogging },
           { key: 'streetlight', label: 'Streetlights', count: categoryCounts.streetlight },
           { key: 'drainage', label: 'Drainage', count: categoryCounts.drainage },
           { key: 'garbage', label: 'Garbage', count: categoryCounts.garbage },
-        ].map((cat) => {
+        ] as const).map((cat) => {
           const isActive = selectedCategoryFilter === cat.key;
           return (
             <button
               key={cat.key}
               aria-pressed={isActive}
-              onClick={() => setSelectedCategoryFilter(cat.key as any)}
+              onClick={() => onCategoryChange(cat.key)}
               className={`px-3 py-1 rounded-xl text-xs font-medium whitespace-nowrap transition border flex items-center gap-1.5 ${
                 isActive
                   ? 'bg-cyan-600 text-white border-cyan-400 shadow-md shadow-cyan-600/30'
