@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import { CivicIssue, IssueCategory } from '../types/issue';
 import { Radio, Layers, Flame, MapPin } from 'lucide-react';
+import { getHeatmapPoints, WeightedHeatmapLayer } from '../utils/heatmap';
 
 interface IssueMapProps {
   issues: CivicIssue[];
@@ -32,10 +33,11 @@ export const IssueMap: React.FC<IssueMapProps> = ({
   const mapInstanceRef = useRef<L.Map | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
-  const heatmapLayerRef = useRef<L.LayerGroup | null>(null);
+  const heatmapLayerRef = useRef<WeightedHeatmapLayer | null>(null);
   const pickedMarkerRef = useRef<L.Marker | null>(null);
 
-  const [mapStyle, setMapStyle] = useState<'dark' | 'satellite' | 'heatmap'>('dark');
+  const [mapStyle, setMapStyle] = useState<'dark' | 'satellite'>('dark');
+  const [displayMode, setDisplayMode] = useState<'pins' | 'heatmap' | 'both'>('both');
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<IssueCategory | 'all'>('all');
 
   const apiKey = import.meta.env.VITE_MAP_API_KEY || 'T7nf6Xv8AjTAihJA5Zad';
@@ -73,8 +75,8 @@ export const IssueMap: React.FC<IssueMapProps> = ({
     const layerGroup = L.layerGroup().addTo(map);
     markersLayerRef.current = layerGroup;
 
-    const heatGroup = L.layerGroup().addTo(map);
-    heatmapLayerRef.current = heatGroup;
+    const heatLayer = new WeightedHeatmapLayer().addTo(map);
+    heatmapLayerRef.current = heatLayer;
 
     mapInstanceRef.current = map;
 
@@ -84,7 +86,7 @@ export const IssueMap: React.FC<IssueMapProps> = ({
     };
   }, [apiKey]);
 
-  // Handle Map Style Switcher (Dark / Satellite / Heatmap)
+  // Handle base map style (Dark / Satellite)
   useEffect(() => {
     const tileLayer = tileLayerRef.current;
     if (!tileLayer) return;
@@ -140,34 +142,24 @@ export const IssueMap: React.FC<IssueMapProps> = ({
     }
   }, [pickedLocation]);
 
-  // Render markers & heatmap circles
+  // Render filtered pins and weighted heatmap points.
   useEffect(() => {
     const layerGroup = markersLayerRef.current;
-    const heatGroup = heatmapLayerRef.current;
+    const heatLayer = heatmapLayerRef.current;
     const map = mapInstanceRef.current;
-    if (!layerGroup || !heatGroup || !map) return;
+    if (!layerGroup || !heatLayer || !map) return;
 
     layerGroup.clearLayers();
-    heatGroup.clearLayers();
 
     const filtered = issues.filter(i => selectedCategoryFilter === 'all' || i.category === selectedCategoryFilter);
+    heatLayer.setPoints(displayMode === 'pins' ? [] : getHeatmapPoints(filtered));
+
+    if (displayMode === 'heatmap') return;
 
     filtered.forEach((issue) => {
       const isSelected = issue.id === selectedIssueId;
       const color = CATEGORY_COLORS[issue.category] || '#06b6d4';
       const radius = Math.max(8, Math.min(22, 8 + issue.upvotes / 3));
-
-      // Heatmap view soft density circle
-      if (mapStyle === 'heatmap' || issue.severity === 'critical') {
-        const heatCircle = L.circle([issue.lat, issue.lng], {
-          radius: issue.severity === 'critical' ? 800 : 400,
-          color: color,
-          fillColor: color,
-          fillOpacity: 0.25,
-          weight: 1
-        });
-        heatGroup.addLayer(heatCircle);
-      }
 
       const circleMarker = L.circleMarker([issue.lat, issue.lng], {
         radius: isSelected ? radius + 5 : radius,
@@ -209,7 +201,7 @@ export const IssueMap: React.FC<IssueMapProps> = ({
 
       layerGroup.addLayer(circleMarker);
     });
-  }, [issues, selectedIssueId, onSelectIssue, selectedCategoryFilter, mapStyle]);
+  }, [issues, selectedIssueId, onSelectIssue, selectedCategoryFilter, displayMode]);
 
   const categoryCounts = {
     all: issues.length,
@@ -231,27 +223,39 @@ export const IssueMap: React.FC<IssueMapProps> = ({
           <p className="text-[11px] text-slate-400">MapTiler dark vector & hybrid tiles with zero-setup CARTO fallback</p>
         </div>
 
-        {/* View Mode Switcher */}
-        <div className="flex items-center gap-2">
-          <div className="flex bg-slate-950 p-1 rounded-xl border border-slate-800">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex bg-slate-950 p-1 rounded-xl border border-slate-800" aria-label="Base map">
             <button
+              aria-pressed={mapStyle === 'dark'}
               onClick={() => setMapStyle('dark')}
               className={`px-3 py-1 rounded-lg text-xs font-semibold transition ${mapStyle === 'dark' ? 'bg-cyan-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'}`}
             >
               Dark GIS
             </button>
             <button
+              aria-pressed={mapStyle === 'satellite'}
               onClick={() => setMapStyle('satellite')}
               className={`px-3 py-1 rounded-lg text-xs font-semibold transition ${mapStyle === 'satellite' ? 'bg-cyan-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'}`}
             >
               Hybrid Satellite
             </button>
-            <button
-              onClick={() => setMapStyle('heatmap')}
-              className={`px-3 py-1 rounded-lg text-xs font-semibold transition ${mapStyle === 'heatmap' ? 'bg-cyan-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'}`}
-            >
-              Heatmap View
-            </button>
+          </div>
+          <div className="flex bg-slate-950 p-1 rounded-xl border border-slate-800" role="group" aria-label="Incident layer display">
+            {([
+              { key: 'pins', label: 'Pins', Icon: MapPin },
+              { key: 'heatmap', label: 'Heatmap', Icon: Flame },
+              { key: 'both', label: 'Both', Icon: Layers }
+            ] as const).map(({ key, label, Icon }) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={displayMode === key}
+                onClick={() => setDisplayMode(key)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition inline-flex items-center gap-1 ${displayMode === key ? 'bg-cyan-600 text-white shadow' : 'text-slate-400 hover:text-slate-200'}`}
+              >
+                <Icon className="h-3.5 w-3.5" /> {label}
+              </button>
+            ))}
           </div>
         </div>
       </div>
