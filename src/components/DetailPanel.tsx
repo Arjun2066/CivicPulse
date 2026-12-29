@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { X, ThumbsUp, MapPin, Calendar, User, ShieldCheck, CheckCircle2, Clock, MessageSquare, Plus, Send, AlertTriangle } from 'lucide-react';
 import { CivicIssue, IssueStatus } from '../types/issue';
+import { InspectorSkeleton } from './Skeleton';
 
 interface DetailPanelProps {
   selectedIssue: CivicIssue | null;
+  isLoading?: boolean;
   onClose: () => void;
   onUpvote: (id: string) => void;
   onStatusChange: (id: string, newStatus: IssueStatus) => void;
@@ -21,6 +23,7 @@ const STATUS_ICONS: Record<IssueStatus, React.ReactNode> = {
 
 export const DetailPanel: React.FC<DetailPanelProps> = ({
   selectedIssue,
+  isLoading = false,
   onClose,
   onUpvote,
   onStatusChange,
@@ -48,6 +51,10 @@ export const DetailPanel: React.FC<DetailPanelProps> = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
+
+  if (isLoading) {
+    return <InspectorSkeleton />;
+  }
 
   if (!selectedIssue) {
     return (
