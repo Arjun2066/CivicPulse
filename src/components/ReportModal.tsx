@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, MapPin, AlertTriangle, Image as ImageIcon, Sparkles, CheckCircle2 } from 'lucide-react';
 import { CivicIssue, IssueCategory, IssueSeverity } from '../types/issue';
 import { MUMBAI_WARDS } from '../data/seedIssues';
+import { findWardByCoordinates } from '../utils/geo';
 import { checkProximityDuplicate } from '../utils/proximity';
 
 interface ReportModalProps {
@@ -50,10 +51,15 @@ export const ReportModal: React.FC<ReportModalProps> = ({
     distance?: number;
   } | null>(null);
 
+  const [autoDetectedWard, setAutoDetectedWard] = useState<string | null>(null);
+
   useEffect(() => {
     if (pickedLocation) {
       setLat(pickedLocation.lat);
       setLng(pickedLocation.lng);
+      const matched = findWardByCoordinates(pickedLocation.lat, pickedLocation.lng);
+      setWard(matched.ward);
+      setAutoDetectedWard(matched.ward);
     }
   }, [pickedLocation]);
 
@@ -159,12 +165,20 @@ export const ReportModal: React.FC<ReportModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">
-                Mumbai Ward *
+              <label className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">
+                <span>Mumbai Ward *</span>
+                {autoDetectedWard === ward && (
+                  <span className="text-[10px] font-bold normal-case text-cyan-400">
+                    Auto-detected
+                  </span>
+                )}
               </label>
               <select
                 value={ward}
-                onChange={(e) => setWard(e.target.value)}
+                onChange={(e) => {
+                  setWard(e.target.value);
+                  setAutoDetectedWard(null);
+                }}
                 className="w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs focus:outline-none focus:border-cyan-500 transition"
               >
                 {MUMBAI_WARDS.filter(w => w !== 'All Wards').map((w) => (

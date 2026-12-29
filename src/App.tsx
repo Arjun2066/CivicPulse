@@ -166,7 +166,10 @@ export default function App() {
                 <div className="lg:col-span-8">
                   <IssueMap
                     issues={filteredIssues}
+                    allIssues={issues}
                     selectedIssueId={selectedIssueId}
+                    selectedWard={selectedWard}
+                    onSelectWard={setSelectedWard}
                     onSelectIssue={selectIssue}
                     isPickingLocation={isPickingLocation}
                     onPickLocation={handlePickLocation}
@@ -177,6 +180,7 @@ export default function App() {
                 <div className="lg:col-span-4">
                   <DetailPanel
                     selectedIssue={selectedIssue}
+                    issues={issues}
                     isLoading={isInitialLoading || isInspectorPending}
                     onClose={() => setSelectedIssueId(null)}
                     onUpvote={handleUpvote}
@@ -197,7 +201,7 @@ export default function App() {
               onJumpToMap={() => setActiveTab('map')}
             />
           )}
-          {activeTab === 'leaderboards' && <WardLeaderboardView />}
+          {activeTab === 'leaderboards' && <WardLeaderboardView issues={issues} />}
           {activeTab === 'dispatch' && (
             <DispatchKanbanView
               issues={issues}
