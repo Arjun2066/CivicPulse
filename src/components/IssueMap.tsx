@@ -4,6 +4,8 @@ import { CivicIssue, IssueCategory } from '../types/issue';
 import { Radio, Layers, Flame, MapPin } from 'lucide-react';
 import { getHeatmapPoints, WeightedHeatmapLayer } from '../utils/heatmap';
 
+import { groupNearby, type ViewportBounds } from '../utils/viewport';
+
 interface IssueMapProps {
   issues: CivicIssue[];
   selectedIssueId: string | null;
@@ -11,6 +13,10 @@ interface IssueMapProps {
   isPickingLocation: boolean;
   onPickLocation: (lat: number, lng: number) => void;
   pickedLocation?: { lat: number; lng: number } | null;
+  categoryFilter?: IssueCategory | 'all';
+  onCategoryChange?: (category: IssueCategory | 'all') => void;
+  viewportBounds: ViewportBounds | null;
+  onSearchArea: (bounds: ViewportBounds | null) => void;
 }
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -27,7 +33,11 @@ export const IssueMap: React.FC<IssueMapProps> = ({
   onSelectIssue,
   isPickingLocation,
   onPickLocation,
-  pickedLocation
+  pickedLocation,
+  categoryFilter,
+  onCategoryChange,
+  viewportBounds,
+  onSearchArea
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -36,10 +46,14 @@ export const IssueMap: React.FC<IssueMapProps> = ({
   const heatmapLayerRef = useRef<WeightedHeatmapLayer | null>(null);
   const pickedMarkerRef = useRef<L.Marker | null>(null);
 
+  const [areaChanged, setAreaChanged] = useState(false);
+  const [zoom, setZoom] = useState(12);
+  const initialBounds = useRef(viewportBounds);
   const [mapStyle, setMapStyle] = useState<'dark' | 'satellite'>('dark');
   const [displayMode, setDisplayMode] = useState<'pins' | 'heatmap' | 'both'>('both');
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<IssueCategory | 'all'>('all');
 
+  const currentCategory = categoryFilter ?? selectedCategoryFilter;
   const apiKey = import.meta.env.VITE_MAP_API_KEY || 'T7nf6Xv8AjTAihJA5Zad';
 
   // Initialize Map
@@ -78,6 +92,15 @@ export const IssueMap: React.FC<IssueMapProps> = ({
     const heatLayer = new WeightedHeatmapLayer().addTo(map);
     heatmapLayerRef.current = heatLayer;
 
+    if (initialBounds.current) {
+      const { south, west, north, east } = initialBounds.current;
+      map.fitBounds([[south, west], [north, east]], { animate: false });
+    }
+    setZoom(map.getZoom());
+    map.on('moveend', () => {
+      setZoom(map.getZoom());
+      setAreaChanged(true);
+    });
     mapInstanceRef.current = map;
 
     return () => {
@@ -151,12 +174,58 @@ export const IssueMap: React.FC<IssueMapProps> = ({
 
     layerGroup.clearLayers();
 
-    const filtered = issues.filter(i => selectedCategoryFilter === 'all' || i.category === selectedCategoryFilter);
+    const filtered = issues.filter(i => currentCategory === 'all' || i.category === currentCategory);
     heatLayer.setPoints(displayMode === 'pins' ? [] : getHeatmapPoints(filtered));
 
     if (displayMode === 'heatmap') return;
 
-    filtered.forEach((issue) => {
+    const groups = groupNearby(filtered, issue => map.project([issue.lat, issue.lng], zoom));
+    groups.forEach(group => {
+      if (group.length > 1) {
+        const center: L.LatLngTuple = [
+          group.reduce((sum, issue) => sum + issue.lat, 0) / group.length,
+          group.reduce((sum, issue) => sum + issue.lng, 0) / group.length
+        ];
+        const label = group.length + (zoom >= map.getMaxZoom() ? ' incidents; inspect list' : ' incidents; zoom in to inspect');
+        const icon = L.divIcon({
+          className: 'incident-cluster',
+          html: '<span style="display:grid;place-items:center;width:38px;height:38px;border:2px solid #67e8f9;border-radius:50%;background:#164e63;color:white;font-size:14px;font-weight:700;box-shadow:0 0 12px #0891b2">' + group.length + '</span>',
+          iconSize: [38, 38], iconAnchor: [19, 19]
+        });
+        const marker = L.marker(center, { icon, title: label, alt: label, keyboard: true, bubblingMouseEvents: false });
+        marker.on('add', () => {
+          const element = marker.getElement();
+          if (!element) return;
+          element.setAttribute('aria-label', label);
+          element.addEventListener('keydown', (event) => {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            event.stopPropagation();
+            marker.fire('click');
+          });
+        });
+        marker.on('click', () => {
+          if (isPickingLocation) { onPickLocation(center[0], center[1]); return; }
+          if (map.getZoom() < map.getMaxZoom()) {
+            map.setView(center, Math.min(map.getMaxZoom(), map.getZoom() + 2));
+          } else {
+            // Coincident pins cannot separate by zooming; offer every incident.
+            const list = document.createElement('div');
+            group.forEach(issue => {
+              const button = document.createElement('button');
+              button.type = 'button';
+              button.className = 'block text-left text-cyan-300 underline p-1';
+              button.textContent = issue.title;
+              button.addEventListener('click', () => { onSelectIssue(issue); map.closePopup(); });
+              list.append(button);
+            });
+            L.popup().setLatLng(center).setContent(list).openOn(map);
+          }
+        });
+        layerGroup.addLayer(marker);
+        return;
+      }
+      const issue = group[0];
       const isSelected = issue.id === selectedIssueId;
       const color = CATEGORY_COLORS[issue.category] || '#06b6d4';
       const radius = Math.max(8, Math.min(22, 8 + issue.upvotes / 3));
@@ -201,7 +270,7 @@ export const IssueMap: React.FC<IssueMapProps> = ({
 
       layerGroup.addLayer(circleMarker);
     });
-  }, [issues, selectedIssueId, onSelectIssue, selectedCategoryFilter, displayMode]);
+  }, [issues, selectedIssueId, onSelectIssue, currentCategory, displayMode, zoom, isPickingLocation, onPickLocation]);
 
   const categoryCounts = {
     all: issues.length,
@@ -271,12 +340,12 @@ export const IssueMap: React.FC<IssueMapProps> = ({
           { key: 'drainage', label: 'Drainage', count: categoryCounts.drainage },
           { key: 'garbage', label: 'Garbage', count: categoryCounts.garbage },
         ].map((cat) => {
-          const isActive = selectedCategoryFilter === cat.key;
+          const isActive = currentCategory === cat.key;
           return (
             <button
               key={cat.key}
               aria-pressed={isActive}
-              onClick={() => setSelectedCategoryFilter(cat.key as any)}
+              onClick={() => (onCategoryChange ?? setSelectedCategoryFilter)(cat.key as IssueCategory | 'all')}
               className={`px-3 py-1 rounded-xl text-xs font-medium whitespace-nowrap transition border flex items-center gap-1.5 ${
                 isActive
                   ? 'bg-cyan-600 text-white border-cyan-400 shadow-md shadow-cyan-600/30'
@@ -296,6 +365,26 @@ export const IssueMap: React.FC<IssueMapProps> = ({
       <div className="relative flex-1 w-full bg-slate-950">
         <div ref={mapContainerRef} className="w-full h-full z-10" />
 
+        {!isPickingLocation && (areaChanged || viewportBounds) && (
+          <div className="absolute top-3 left-3 right-12 z-30 flex flex-wrap items-center gap-2 pointer-events-none">
+            {areaChanged && (
+              <button type="button" className="pointer-events-auto bg-cyan-700 hover:bg-cyan-600 text-white text-xs font-bold px-3 py-2 rounded-xl shadow border border-cyan-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+                onClick={() => {
+                  const bounds = mapInstanceRef.current?.getBounds();
+                  if (!bounds) return;
+                  onSearchArea({ south: bounds.getSouth(), west: bounds.getWest(), north: bounds.getNorth(), east: bounds.getEast() });
+                  setAreaChanged(false);
+                }}>
+                Search this area
+              </button>
+            )}
+            {viewportBounds && (
+              <button type="button" className="pointer-events-auto bg-slate-900 text-cyan-200 px-3 py-2 text-xs rounded-xl shadow border border-slate-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+                onClick={() => { onSearchArea(null); setAreaChanged(false); }}>Clear area filter</button>
+            )}
+          </div>
+        )}
+
         {isPickingLocation && (
           <div className="absolute top-4 left-1/2 -translate-x-1/2 z-35 bg-cyan-600/95 backdrop-blur-md text-white px-5 py-2.5 rounded-full shadow-2xl border border-cyan-300/50 text-xs font-bold flex items-center gap-2 animate-pulse">
             <span className="w-2.5 h-2.5 rounded-full bg-white animate-ping"></span>
@@ -310,7 +399,7 @@ export const IssueMap: React.FC<IssueMapProps> = ({
           Live Ticker
         </span>
         <span className="truncate text-slate-300">
-          • Recent Incident: {issues[0]?.title} reported at {issues[0]?.ward} ({issues[0]?.landmark}) • SWoC Contributor branch active.
+          {issues.length ? '• Recent Incident: ' + issues[0].title + ' reported at ' + issues[0].ward + ' (' + issues[0].landmark + ')' : 'No incidents match the filters.'} • SWoC Contributor branch active.
         </span>
       </div>
     </div>

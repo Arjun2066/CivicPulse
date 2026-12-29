@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useTransition } from 'react';
-import { CivicIssue, IssueStatus } from './types/issue';
+import React, { useState, useEffect, useTransition, useCallback } from 'react';
+import { CivicIssue, IssueStatus, IssueCategory } from './types/issue';
 import { INITIAL_ISSUES } from './data/seedIssues';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
@@ -12,6 +12,8 @@ import { IncidentFeedView } from './components/IncidentFeedView';
 import { WardLeaderboardView } from './components/WardLeaderboardView';
 import { DispatchKanbanView } from './components/DispatchKanbanView';
 import { AuditPrView } from './components/AuditPrView';
+
+import { withinViewport, type ViewportBounds } from './utils/viewport';
 
 const STORAGE_KEY = 'civicpulse_mumbai_command_center_v3';
 
@@ -39,6 +41,8 @@ export default function App() {
   const [selectedWard, setSelectedWard] = useState<string>('All Wards');
   const [timeframe, setTimeframe] = useState<string>('All');
   const [severityFilter, setSeverityFilter] = useState<string>('All');
+  const [categoryFilter, setCategoryFilter] = useState<IssueCategory | 'all'>('all');
+  const [viewportBounds, setViewportBounds] = useState<ViewportBounds | null>(null);
 
   const [isReportModalOpen, setIsReportModalOpen] = useState<boolean>(false);
   const [isPickingLocation, setIsPickingLocation] = useState<boolean>(false);
@@ -58,12 +62,13 @@ export default function App() {
   }, []);
 
   const selectedIssue = issues.find(i => i.id === selectedIssueId) || null;
-  const selectIssue = (issue: CivicIssue) => {
+  const selectIssue = useCallback((issue: CivicIssue) => {
     startInspectorTransition(() => setSelectedIssueId(issue.id));
-  };
+  }, [startInspectorTransition]);
 
   // Filter issues
   const filteredIssues = issues.filter(issue => {
+    if (!withinViewport(issue, viewportBounds)) return false;
     if (selectedWard !== 'All Wards' && issue.ward !== selectedWard) return false;
     if (severityFilter !== 'All' && issue.severity !== severityFilter) return false;
     if (searchQuery.trim() !== '') {
@@ -76,6 +81,8 @@ export default function App() {
     }
     return true;
   });
+
+  const categoryIssues = filteredIssues.filter(issue => categoryFilter === 'all' || issue.category === categoryFilter);
 
   const handleUpvote = (id: string) => {
     setIssues(prev =>
@@ -128,11 +135,11 @@ export default function App() {
     setActiveTab('map');
   };
 
-  const handlePickLocation = (lat: number, lng: number) => {
+  const handlePickLocation = useCallback((lat: number, lng: number) => {
     setPickedLocation({ lat, lng });
     setIsPickingLocation(false);
     setIsReportModalOpen(true);
-  };
+  }, []);
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex font-sans selection:bg-cyan-500 selection:text-slate-950 overflow-x-hidden">
@@ -159,7 +166,7 @@ export default function App() {
           {activeTab === 'map' && (
             <>
               {/* Executive KPI Metric Row */}
-              <KpiMetricRow issues={issues} isLoading={isInitialLoading} />
+              <KpiMetricRow issues={categoryIssues} isLoading={isInitialLoading} scoped={!!viewportBounds || categoryFilter !== 'all' || selectedWard !== 'All Wards' || severityFilter !== 'All' || !!searchQuery.trim()} />
 
               {/* Main Split Workspace (65% Spatial Map / 35% Analytics & Inspector) */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -171,6 +178,10 @@ export default function App() {
                     isPickingLocation={isPickingLocation}
                     onPickLocation={handlePickLocation}
                     pickedLocation={pickedLocation}
+                    categoryFilter={categoryFilter}
+                    onCategoryChange={setCategoryFilter}
+                    viewportBounds={viewportBounds}
+                    onSearchArea={setViewportBounds}
                   />
                 </div>
 
@@ -191,11 +202,20 @@ export default function App() {
 
           {activeTab === 'analytics' && <AnalyticsView issues={issues} />}
           {activeTab === 'feed' && (
-            <IncidentFeedView
-              issues={filteredIssues}
-              onSelectIssue={selectIssue}
-              onJumpToMap={() => setActiveTab('map')}
-            />
+            <>
+              {(viewportBounds || categoryFilter !== 'all') && (
+                <div className="flex flex-wrap gap-3 items-center text-sm">
+                  <span role="status">{categoryIssues.length} matching incidents{viewportBounds ? ' in searched area' : ''}{categoryFilter !== 'all' ? ' · ' + categoryFilter : ''}</span>
+                  {viewportBounds && <button className="text-cyan-300 underline" onClick={() => setViewportBounds(null)}>Clear area filter</button>}
+                  {categoryFilter !== 'all' && <button className="text-cyan-300 underline" onClick={() => setCategoryFilter('all')}>Clear category filter</button>}
+                </div>
+              )}
+              <IncidentFeedView
+                issues={categoryIssues}
+                onSelectIssue={selectIssue}
+                onJumpToMap={() => setActiveTab('map')}
+              />
+            </>
           )}
           {activeTab === 'leaderboards' && <WardLeaderboardView />}
           {activeTab === 'dispatch' && (
