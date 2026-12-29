@@ -9,8 +9,8 @@ interface DetailPanelProps {
   onClose: () => void;
   onUpvote: (id: string) => void;
   onStatusChange: (id: string, newStatus: IssueStatus) => void;
-  onAddComment: (issueId: string, text: string) => void;
-  onAddEvidenceUrl: (issueId: string, url: string) => void;
+  onAddComment: (issueId: string, text: string) => Promise<boolean>;
+  onAddEvidenceUrl: (issueId: string, url: string) => Promise<boolean>;
 }
 
 const STATUS_ICONS: Record<IssueStatus, React.ReactNode> = {
@@ -135,17 +135,17 @@ export const DetailPanel: React.FC<DetailPanelProps> = ({
     );
   }
 
-  const handleCommentSubmit = (e: React.FormEvent) => {
+  const handleCommentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newComment.trim()) return;
-    onAddComment(selectedIssue.id, newComment.trim());
+    if (!await onAddComment(selectedIssue.id, newComment.trim())) return;
     setNewComment('');
   };
 
-  const handleEvidenceSubmit = (e: React.FormEvent) => {
+  const handleEvidenceSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!evidenceUrl.trim()) return;
-    onAddEvidenceUrl(selectedIssue.id, evidenceUrl.trim());
+    if (!await onAddEvidenceUrl(selectedIssue.id, evidenceUrl.trim())) return;
     setEvidenceUrl('');
     setShowEvidenceInput(false);
   };

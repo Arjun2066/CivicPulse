@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useTransition } from 'react';
 import { CivicIssue, IssueStatus } from './types/issue';
-import { INITIAL_ISSUES } from './data/seedIssues';
+import { createIssueApi, newId } from './utils/api';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { KpiMetricRow } from './components/KpiMetricRow';
@@ -14,23 +14,12 @@ import { DispatchKanbanView } from './components/DispatchKanbanView';
 import { AuditPrView } from './components/AuditPrView';
 import { parseViewState, serializeViewState } from './utils/viewState';
 
-const STORAGE_KEY = 'civicpulse_mumbai_command_center_v3';
-
 export default function App() {
-  const [issues, setIssues] = useState<CivicIssue[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
-        }
-      }
-    } catch (e) {
-      console.error('Failed to load issues', e);
-    }
-    return INITIAL_ISSUES;
-  });
+  const [api] = useState(() => createIssueApi());
+  const [issues, setIssues] = useState(api.snapshot);
+  const [mode, setMode] = useState(api.mode);
+  const [apiError, setApiError] = useState('');
+  const [initialSearch] = useState(() => window.location.search);
 
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [isInspectorPending, startInspectorTransition] = useTransition();
@@ -53,29 +42,32 @@ export default function App() {
   const [isPickingLocation, setIsPickingLocation] = useState<boolean>(false);
   const [pickedLocation, setPickedLocation] = useState<{ lat: number; lng: number } | null>(null);
 
-  // Sync to localStorage
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(issues));
-    } catch (e) {
-      console.error('Failed to save issues', e);
-    }
-  }, [issues]);
-
-  useEffect(() => {
-    setIsInitialLoading(false);
-  }, []);
+    let active = true;
+    api.load().then(result => {
+      if (!active) return;
+      setIssues(result);
+      setMode(api.mode());
+      setView(parseViewState(initialSearch, result.map(issue => issue.id)));
+    }).catch(error => {
+      if (active) setApiError(String(error.message || error));
+    }).finally(() => {
+      if (active) setIsInitialLoading(false);
+    });
+    return () => { active = false; };
+  }, [api, initialSearch]);
 
   // Replace rather than push so filter changes don't create extra history
   // entries; keep the rest of the URL (including its hash) intact.
   useEffect(() => {
+    if (isInitialLoading) return;
     const location = window.location;
     const current = location.pathname + location.search + location.hash;
     const next = serializeViewState(location, view);
     if (current !== next) {
       window.history.replaceState(window.history.state, '', next);
     }
-  }, [view]);
+  }, [view, isInitialLoading]);
 
   useEffect(() => {
     const restoreView = () => {
@@ -108,55 +100,35 @@ export default function App() {
     return true;
   });
 
-  const handleUpvote = (id: string) => {
-    setIssues(prev =>
-      prev.map(i => (i.id === id ? { ...i, upvotes: i.upvotes + 1 } : i))
-    );
+  const applyMutation = async (operation: Promise<CivicIssue[]>) => {
+    try {
+      const result = await operation;
+      setIssues(result);
+      setMode(api.mode());
+      setApiError('');
+      return true;
+    } catch (error) {
+      setApiError(error instanceof Error ? error.message : 'Unable to save issue.');
+      return false;
+    }
   };
 
-  const handleStatusChange = (id: string, newStatus: IssueStatus) => {
-    setIssues(prev =>
-      prev.map(i => (i.id === id ? { ...i, status: newStatus } : i))
-    );
+  const handleUpvote = (id: string) => { void applyMutation(api.upvote(id)); };
+  const handleStatusChange = (id: string, status: IssueStatus) => {
+    void applyMutation(api.status(id, status));
   };
+  const handleAddComment = (id: string, text: string) =>
+    applyMutation(api.comment(id, {
+      id: newId('comment'), author: '@swoc_contributor', text, timestamp: 'Just now',
+    }));
+  const handleAddEvidenceUrl = (id: string, url: string) => applyMutation(api.evidence(id, url));
 
-  const handleAddComment = (issueId: string, text: string) => {
-    setIssues(prev =>
-      prev.map(i => {
-        if (i.id !== issueId) return i;
-        const newComment = {
-          id: `comment-${Date.now()}`,
-          author: '@swoc_contributor',
-          text,
-          timestamp: 'Just now'
-        };
-        return {
-          ...i,
-          comments: [...(i.comments || []), newComment]
-        };
-      })
-    );
-  };
-
-  const handleAddEvidenceUrl = (issueId: string, url: string) => {
-    setIssues(prev =>
-      prev.map(i => (i.id === issueId ? { ...i, imageUrl: url } : i))
-    );
-  };
-
-  const handleAddIssue = (issueData: Omit<CivicIssue, 'id' | 'createdAt' | 'upvotes' | 'comments'>) => {
-    const newId = `issue-${Date.now()}`;
-    const newIssue: CivicIssue = {
-      ...issueData,
-      id: newId,
-      upvotes: 1,
-      createdAt: new Date().toISOString(),
-      assignedContributor: 'SWoC Contributor Pool',
-      comments: []
-    };
-    setIssues(prev => [newIssue, ...prev]);
-    setSelectedIssueId(newId);
+  const handleAddIssue = async (issueData: Omit<CivicIssue, 'id' | 'createdAt' | 'upvotes' | 'comments' | 'assignedContributor'>) => {
+    const id = newId('issue');
+    if (!await applyMutation(api.create({ ...issueData, id }))) return false;
+    setSelectedIssueId(id);
     setActiveTab('map');
+    return true;
   };
 
   const handlePickLocation = (lat: number, lng: number) => {
@@ -187,6 +159,8 @@ export default function App() {
 
         {/* Dynamic View Body */}
         <div className="flex-1 p-6 space-y-6 overflow-y-auto">
+          {mode === 'offline' && <p role="status" className="text-sm text-amber-300">Backend unavailable. Changes are saved to this browser only; reload to reconnect. Offline changes are not synced automatically.</p>}
+          {apiError && <p role="alert" className="text-sm text-red-300">{apiError}</p>}
           {activeTab === 'map' && (
             <>
               {/* Executive KPI Metric Row */}

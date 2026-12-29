@@ -7,7 +7,7 @@ import { checkProximityDuplicate } from '../utils/proximity';
 interface ReportModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onAddIssue: (issue: Omit<CivicIssue, 'id' | 'createdAt' | 'upvotes' | 'comments'>) => void;
+  onAddIssue: (issue: Omit<CivicIssue, 'id' | 'createdAt' | 'upvotes' | 'comments' | 'assignedContributor'>) => Promise<boolean>;
   existingIssues: CivicIssue[];
   isPickingLocation: boolean;
   setIsPickingLocation: (picking: boolean) => void;
@@ -33,6 +33,8 @@ export const ReportModal: React.FC<ReportModalProps> = ({
   pickedLocation,
   setPickedLocation
 }) => {
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(false);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<IssueCategory>('pothole');
@@ -77,11 +79,13 @@ export const ReportModal: React.FC<ReportModalProps> = ({
     onClose();
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !description.trim()) return;
+    if (saving || !title.trim() || !description.trim()) return;
+    setSaving(true);
+    setSaveError(false);
 
-    onAddIssue({
+    const saved = await onAddIssue({
       title,
       description,
       category,
@@ -95,6 +99,8 @@ export const ReportModal: React.FC<ReportModalProps> = ({
       severity
     });
 
+    setSaving(false);
+    if (!saved) { setSaveError(true); return; }
     setTitle('');
     setDescription('');
     setLandmark('');
@@ -126,6 +132,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          {saveError && <p role="alert" className="text-sm text-red-300">Report could not be saved. Check the backend and try again.</p>}
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">
               Incident Title *
@@ -317,7 +324,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
               Cancel
             </button>
             <button
-              type="submit"
+              type="submit" disabled={saving}
               className="px-6 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold text-sm rounded-xl shadow-lg shadow-cyan-500/25 transition flex items-center gap-2"
             >
               <CheckCircle2 className="w-4 h-4" /> Broadcast Incident
