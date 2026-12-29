@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useTransition } from 'react';
 import { CivicIssue, IssueStatus } from './types/issue';
 import { INITIAL_ISSUES } from './data/seedIssues';
 import { Sidebar } from './components/Sidebar';
@@ -31,6 +31,8 @@ export default function App() {
     return INITIAL_ISSUES;
   });
 
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
+  const [isInspectorPending, startInspectorTransition] = useTransition();
   const [activeTab, setActiveTab] = useState<string>('map');
   const [selectedIssueId, setSelectedIssueId] = useState<string | null>(issues[0]?.id || null);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -51,7 +53,14 @@ export default function App() {
     }
   }, [issues]);
 
+  useEffect(() => {
+    setIsInitialLoading(false);
+  }, []);
+
   const selectedIssue = issues.find(i => i.id === selectedIssueId) || null;
+  const selectIssue = (issue: CivicIssue) => {
+    startInspectorTransition(() => setSelectedIssueId(issue.id));
+  };
 
   // Filter issues
   const filteredIssues = issues.filter(issue => {
@@ -150,7 +159,7 @@ export default function App() {
           {activeTab === 'map' && (
             <>
               {/* Executive KPI Metric Row */}
-              <KpiMetricRow issues={issues} />
+              <KpiMetricRow issues={issues} isLoading={isInitialLoading} />
 
               {/* Main Split Workspace (65% Spatial Map / 35% Analytics & Inspector) */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -158,7 +167,7 @@ export default function App() {
                   <IssueMap
                     issues={filteredIssues}
                     selectedIssueId={selectedIssueId}
-                    onSelectIssue={(issue) => setSelectedIssueId(issue.id)}
+                    onSelectIssue={selectIssue}
                     isPickingLocation={isPickingLocation}
                     onPickLocation={handlePickLocation}
                     pickedLocation={pickedLocation}
@@ -168,6 +177,7 @@ export default function App() {
                 <div className="lg:col-span-4">
                   <DetailPanel
                     selectedIssue={selectedIssue}
+                    isLoading={isInitialLoading || isInspectorPending}
                     onClose={() => setSelectedIssueId(null)}
                     onUpvote={handleUpvote}
                     onStatusChange={handleStatusChange}
@@ -183,7 +193,7 @@ export default function App() {
           {activeTab === 'feed' && (
             <IncidentFeedView
               issues={filteredIssues}
-              onSelectIssue={(issue) => setSelectedIssueId(issue.id)}
+              onSelectIssue={selectIssue}
               onJumpToMap={() => setActiveTab('map')}
             />
           )}
@@ -192,7 +202,7 @@ export default function App() {
             <DispatchKanbanView
               issues={issues}
               onStatusChange={handleStatusChange}
-              onSelectIssue={(issue) => setSelectedIssueId(issue.id)}
+              onSelectIssue={selectIssue}
               onJumpToMap={() => setActiveTab('map')}
             />
           )}

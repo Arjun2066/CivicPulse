@@ -1,12 +1,18 @@
 import React from 'react';
 import { TrendingUp, Activity, Clock, Flame, CheckCircle2 } from 'lucide-react';
 import { CivicIssue } from '../types/issue';
+import { KpiMetricRowSkeleton } from './Skeleton';
 
 interface KpiMetricRowProps {
   issues: CivicIssue[];
+  isLoading?: boolean;
 }
 
-export const KpiMetricRow: React.FC<KpiMetricRowProps> = ({ issues }) => {
+export const KpiMetricRow: React.FC<KpiMetricRowProps> = ({ issues, isLoading = false }) => {
+  if (isLoading) {
+    return <KpiMetricRowSkeleton />;
+  }
+
   const totalReports = issues.length;
   const resolvedCount = issues.filter(i => i.status === 'resolved').length;
   const activeCriticalCount = issues.filter(i => i.status !== 'resolved' && (i.severity === 'critical' || i.severity === 'high')).length;
