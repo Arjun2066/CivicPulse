@@ -9,6 +9,12 @@ const CATEGORY_FILTERS: readonly CategoryFilter[] = [
   'all', 'pothole', 'waterlogging', 'streetlight', 'drainage', 'garbage'
 ];
 
+const TIMEFRAME_MS: Record<Exclude<Timeframe, 'All'>, number> = {
+  'Last 24h': 24 * 60 * 60 * 1000,
+  'Last 7d': 7 * 24 * 60 * 60 * 1000,
+  'Last 30d': 30 * 24 * 60 * 60 * 1000
+};
+
 export interface IssueViewState {
   issueId: string | null;
   ward: string;
@@ -56,4 +62,15 @@ export function serializeViewState(
 
   const search = params.toString();
   return location.pathname + (search ? '?' + search : '') + location.hash;
+}
+
+export function matchesTimeframe(
+  createdAt: string,
+  timeframe: Timeframe,
+  now = Date.now()
+): boolean {
+  if (timeframe === 'All') return true;
+  const timestamp = Date.parse(createdAt);
+  if (Number.isNaN(timestamp) || timestamp > now) return false;
+  return timestamp >= now - TIMEFRAME_MS[timeframe];
 }

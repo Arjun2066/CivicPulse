@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseViewState, serializeViewState, TIMEFRAMES } from '../viewState';
+import { matchesTimeframe, parseViewState, serializeViewState, TIMEFRAMES } from '../viewState';
 import { MUMBAI_WARDS } from '../../data/seedIssues';
 
 const ids = ['issue-1', 'issue-2', 'issue special/?'];
@@ -83,4 +83,39 @@ describe('deep-linked view state', () => {
     const path = serializeViewState(location(), view);
     expect(parseViewState(new URL(path, 'https://example.test').search, ids)).toEqual(view);
   });
+});
+
+describe('matchesTimeframe', () => {
+  const now = Date.parse('2026-06-15T12:00:00.000Z');
+  const isoOffset = (ms: number) => new Date(now + ms).toISOString();
+  const hour = 60 * 60 * 1000;
+  const day = 24 * hour;
+
+  it('always returns true for All, including invalid and future dates', () => {
+    expect(matchesTimeframe(isoOffset(-365 * day), 'All', now)).toBe(true);
+    expect(matchesTimeframe(isoOffset(day), 'All', now)).toBe(true);
+    expect(matchesTimeframe('not-a-date', 'All', now)).toBe(true);
+    expect(matchesTimeframe('', 'All', now)).toBe(true);
+  });
+
+  it.each([
+    ['Last 24h', day],
+    ['Last 7d', 7 * day],
+    ['Last 30d', 30 * day]
+  ] as const)('filters %s with inclusive lower boundary', (timeframe, duration) => {
+    expect(matchesTimeframe(isoOffset(0), timeframe, now)).toBe(true);
+    expect(matchesTimeframe(isoOffset(-duration + 1), timeframe, now)).toBe(true);
+    expect(matchesTimeframe(isoOffset(-duration), timeframe, now)).toBe(true);
+    expect(matchesTimeframe(isoOffset(-duration - 1), timeframe, now)).toBe(false);
+  });
+
+  it.each(['Last 24h', 'Last 7d', 'Last 30d'] as const)(
+    'excludes invalid and future timestamps for %s',
+    timeframe => {
+      expect(matchesTimeframe('invalid', timeframe, now)).toBe(false);
+      expect(matchesTimeframe('', timeframe, now)).toBe(false);
+      expect(matchesTimeframe(isoOffset(1), timeframe, now)).toBe(false);
+      expect(matchesTimeframe(isoOffset(hour), timeframe, now)).toBe(false);
+    }
+  );
 });
