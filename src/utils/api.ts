@@ -16,15 +16,21 @@ class Unavailable extends Error {}
 
 export function createIssueApi(
   baseUrl = import.meta.env.VITE_API_URL || '',
-  storage: StorageLike = localStorage,
+  storage?: StorageLike,
   fetcher: typeof fetch = fetch,
   timeout = 4000,
 ) {
+  // Accessing the global getter itself can throw (sandboxed or private browser).
+  // The API snapshot remains the in-memory store when no handle is available.
+  let browserStorage = storage;
+  if (browserStorage === undefined) {
+    try { browserStorage = globalThis.localStorage; } catch { /* in-memory only */ }
+  }
   const base = baseUrl.trim().replace(/\/+$/, '');
   const key = base ? STORAGE_KEY + ':offline:' + base : STORAGE_KEY;
   const read = (name: string) => {
     try {
-      const raw = storage.getItem(name);
+      const raw = browserStorage?.getItem(name);
       const value = raw && JSON.parse(raw);
       return Array.isArray(value) ? value as CivicIssue[] : undefined;
     } catch {
@@ -37,14 +43,14 @@ export function createIssueApi(
   let queue = Promise.resolve();
   let voterId: string;
   try {
-    voterId = storage.getItem(STORAGE_KEY + ':voter') || newId('voter');
-    storage.setItem(STORAGE_KEY + ':voter', voterId);
+    voterId = browserStorage?.getItem(STORAGE_KEY + ':voter') || newId('voter');
+    browserStorage?.setItem(STORAGE_KEY + ':voter', voterId);
   } catch {
     voterId = newId('voter');
   }
 
   function persist() {
-    try { storage.setItem(key, JSON.stringify(issues)); } catch {
+    try { browserStorage?.setItem(key, JSON.stringify(issues)); } catch {
       // Private browsing or quota limits: keep the current in-memory session usable.
     }
   }
@@ -67,10 +73,17 @@ export function createIssueApi(
       if (!response.ok) {
         throw new ApiError('Backend rejected the request (HTTP ' + response.status + ').');
       }
+      // Separately read the body and parse it: a rejected body read is
+      // transport failure, while malformed JSON from a complete body is not.
+      let raw: string;
       try {
-        return await response.json() as T;
+        raw = await response.text();
       } catch {
-        if (controller.signal.aborted) throw new Unavailable('Backend timed out');
+        throw new Unavailable(controller.signal.aborted ? 'Backend timed out' : 'Backend response interrupted');
+      }
+      try {
+        return JSON.parse(raw) as T;
+      } catch {
         throw new ApiError('Backend returned an invalid response.');
       }
     } finally {

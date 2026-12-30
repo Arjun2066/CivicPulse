@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, ThumbsUp, MapPin, Calendar, User, ShieldCheck, CheckCircle2, Clock, MessageSquare, Plus, Send, AlertTriangle, Link2, Check } from 'lucide-react';
 import { CivicIssue, IssueStatus } from '../types/issue';
 import { InspectorSkeleton } from './Skeleton';
@@ -31,6 +31,9 @@ export const DetailPanel: React.FC<DetailPanelProps> = ({
   onAddEvidenceUrl
 }) => {
   const [newComment, setNewComment] = useState('');
+  const commentRevision = useRef(0);
+  const savingComment = useRef(false);
+  const [isSavingComment, setIsSavingComment] = useState(false);
   const [showEvidenceInput, setShowEvidenceInput] = useState(false);
   const [evidenceUrl, setEvidenceUrl] = useState('');
   const [showDiscussion, setShowDiscussion] = useState(false);
@@ -40,6 +43,7 @@ export const DetailPanel: React.FC<DetailPanelProps> = ({
   // Reset image error state when selected issue changes
   useEffect(() => {
     setImageError(false);
+    commentRevision.current += 1;
   }, [selectedIssue?.id]);
 
   // Clear the share message after a short time
@@ -137,9 +141,19 @@ export const DetailPanel: React.FC<DetailPanelProps> = ({
 
   const handleCommentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newComment.trim()) return;
-    if (!await onAddComment(selectedIssue.id, newComment.trim())) return;
-    setNewComment('');
+    if (!newComment.trim() || savingComment.current) return;
+    const submittedRevision = commentRevision.current;
+    savingComment.current = true;
+    setIsSavingComment(true);
+    try {
+      if (await onAddComment(selectedIssue.id, newComment.trim())
+          && commentRevision.current === submittedRevision) {
+        setNewComment('');
+      }
+    } finally {
+      savingComment.current = false;
+      setIsSavingComment(false);
+    }
   };
 
   const handleEvidenceSubmit = async (e: React.FormEvent) => {
@@ -366,11 +380,11 @@ export const DetailPanel: React.FC<DetailPanelProps> = ({
               <input
                 type="text"
                 value={newComment}
-                onChange={(e) => setNewComment(e.target.value)}
+                onChange={(e) => { commentRevision.current += 1; setNewComment(e.target.value); }}
                 placeholder="Write SWoC contributor note..."
                 className="flex-1 px-3.5 py-2 bg-slate-900 border border-slate-800 rounded-xl text-xs text-slate-200 placeholder-slate-500"
               />
-              <button type="submit" className="px-3.5 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl text-xs font-bold flex items-center gap-1">
+              <button type="submit" disabled={isSavingComment} aria-label="Send comment" className="disabled:opacity-50 px-3.5 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl text-xs font-bold flex items-center gap-1">
                 <Send className="w-3.5 h-3.5" />
               </button>
             </form>

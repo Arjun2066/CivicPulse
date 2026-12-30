@@ -12,20 +12,19 @@ import { IncidentFeedView } from './components/IncidentFeedView';
 import { WardLeaderboardView } from './components/WardLeaderboardView';
 import { DispatchKanbanView } from './components/DispatchKanbanView';
 import { AuditPrView } from './components/AuditPrView';
-import { parseViewState, serializeViewState } from './utils/viewState';
+import { parseLoadingViewState, reconcileLoadedView, serializeViewState } from './utils/viewState';
 
 export default function App() {
   const [api] = useState(() => createIssueApi());
   const [issues, setIssues] = useState(api.snapshot);
   const [mode, setMode] = useState(api.mode);
   const [apiError, setApiError] = useState('');
-  const [initialSearch] = useState(() => window.location.search);
 
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [isInspectorPending, startInspectorTransition] = useTransition();
   const [activeTab, setActiveTab] = useState<string>('map');
   const [view, setView] = useState(() =>
-    parseViewState(window.location.search, issues.map(issue => issue.id))
+    parseLoadingViewState(window.location.search, issues.map(issue => issue.id), isInitialLoading)
   );
   const [focusSelectedIssue, setFocusSelectedIssue] = useState(() =>
     new URLSearchParams(window.location.search).has('issue')
@@ -33,7 +32,7 @@ export default function App() {
   const { issueId: selectedIssueId, ward: selectedWard, category, timeframe } = view;
   const setSelectedIssueId = (issueId: string | null) => {
     setFocusSelectedIssue(true);
-    setView(previous => ({ ...previous, issueId }));
+    setView(previous => ({ ...previous, issueId, defaultIssue: false }));
   };
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [severityFilter, setSeverityFilter] = useState<string>('All');
@@ -48,14 +47,17 @@ export default function App() {
       if (!active) return;
       setIssues(result);
       setMode(api.mode());
-      setView(parseViewState(initialSearch, result.map(issue => issue.id)));
+      setView(previous => reconcileLoadedView(previous, result.map(issue => issue.id)));
     }).catch(error => {
-      if (active) setApiError(String(error.message || error));
+      if (active) {
+        setApiError(String(error.message || error));
+        setView(previous => reconcileLoadedView(previous, api.snapshot().map(issue => issue.id)));
+      }
     }).finally(() => {
       if (active) setIsInitialLoading(false);
     });
     return () => { active = false; };
-  }, [api, initialSearch]);
+  }, [api]);
 
   // Replace rather than push so filter changes don't create extra history
   // entries; keep the rest of the URL (including its hash) intact.
@@ -71,14 +73,14 @@ export default function App() {
 
   useEffect(() => {
     const restoreView = () => {
-      const restored = parseViewState(window.location.search, issues.map(issue => issue.id));
+      const restored = parseLoadingViewState(window.location.search, issues.map(issue => issue.id), isInitialLoading);
       setView(restored);
       setFocusSelectedIssue(true);
       setActiveTab('map');
     };
     window.addEventListener('popstate', restoreView);
     return () => window.removeEventListener('popstate', restoreView);
-  }, [issues]);
+  }, [issues, isInitialLoading]);
 
   const selectedIssue = issues.find(i => i.id === selectedIssueId) || null;
   const selectIssue = (issue: CivicIssue) => {

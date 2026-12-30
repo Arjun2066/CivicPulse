@@ -83,4 +83,56 @@ describe('optional issue API', () => {
     }
     expect(fetcher.mock.calls[1][1].body).toBe(fetcher.mock.calls[3][1].body);
   });
+
+  it('keeps the local app usable when the global storage getter throws', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      get() { throw new DOMException('Storage blocked', 'SecurityError'); }
+    });
+    try {
+      const api = createIssueApi('', undefined, vi.fn());
+      expect(await api.load()).toHaveLength(12);
+      expect((await api.create(report)).some(i => i.id === report.id)).toBe(true);
+      expect(api.mode()).toBe('local');
+    } finally {
+      if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
+      else Reflect.deleteProperty(globalThis, 'localStorage');
+    }
+  });
+
+  function interruptedBody() {
+    return new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('['));
+        controller.error(new TypeError('connection reset after headers'));
+      }
+    }), { status: 200 });
+  }
+
+  it('falls back when the initial response body is interrupted, and later saves work', async () => {
+    const storage = memory();
+    const fetcher = vi.fn().mockResolvedValueOnce(interruptedBody());
+    const api = createIssueApi('http://api.test', storage, fetcher);
+    expect(await api.load()).toHaveLength(12);
+    expect(api.mode()).toBe('offline');
+    expect((await api.create(report)).some(i => i.id === report.id)).toBe(true);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back when a mutation response body is interrupted', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(json(INITIAL_ISSUES)).mockResolvedValueOnce(interruptedBody());
+    const api = createIssueApi('http://api.test', memory(), fetcher);
+    expect((await api.status(INITIAL_ISSUES[0].id, 'resolved'))[0].status).toBe('resolved');
+    expect(api.mode()).toBe('offline');
+  });
+
+  it('does not treat a complete malformed JSON response as a network failure', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(json(INITIAL_ISSUES)).mockResolvedValueOnce(new Response('{bad JSON'));
+    const api = createIssueApi('http://api.test', memory(), fetcher);
+    await api.load();
+    await expect(api.create(report)).rejects.toBeInstanceOf(ApiError);
+    expect(api.mode()).toBe('server');
+    expect(api.snapshot()).toHaveLength(12);
+  });
 });
