@@ -13,6 +13,7 @@ import { WardLeaderboardView } from './components/WardLeaderboardView';
 import { DispatchKanbanView } from './components/DispatchKanbanView';
 import { AuditPrView } from './components/AuditPrView';
 import { parseViewState, serializeViewState } from './utils/viewState';
+import { persistReport } from './utils/reportStorage';
 
 const STORAGE_KEY = 'civicpulse_mumbai_command_center_v3';
 
@@ -154,9 +155,14 @@ export default function App() {
       assignedContributor: 'SWoC Contributor Pool',
       comments: []
     };
-    setIssues(prev => [newIssue, ...prev]);
+    const nextIssues = [newIssue, ...issues];
+    const result = persistReport(nextIssues, STORAGE_KEY);
+    if (result.ok === false) return result;
+
+    setIssues(nextIssues);
     setSelectedIssueId(newId);
     setActiveTab('map');
+    return result;
   };
 
   const handlePickLocation = (lat: number, lng: number) => {
