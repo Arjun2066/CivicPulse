@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useTransition } from 'react';
+import React, { useState, useEffect, useTransition, useRef } from 'react';
 import { CivicIssue, IssueStatus } from './types/issue';
 import { INITIAL_ISSUES } from './data/seedIssues';
 import { Sidebar } from './components/Sidebar';
@@ -58,9 +58,19 @@ export default function App() {
   }, []);
 
   const selectedIssue = issues.find(i => i.id === selectedIssueId) || null;
+  const inspectorOpener = useRef<HTMLElement | null>(null);
+
   const selectIssue = (issue: CivicIssue) => {
-    startInspectorTransition(() => setSelectedIssueId(issue.id));
-  };
+  inspectorOpener.current = document.activeElement as HTMLElement;
+  startInspectorTransition(() => setSelectedIssueId(issue.id));
+};
+
+const closeInspector = () => {
+  setSelectedIssueId(null);
+  const el = inspectorOpener.current;
+  if (el && el !== document.body && el.isConnected) el.focus();
+  else document.getElementById('incident-search')?.focus();
+};
 
   // Filter issues
   const filteredIssues = issues.filter(issue => {
@@ -133,7 +143,22 @@ export default function App() {
     setIsPickingLocation(false);
     setIsReportModalOpen(true);
   };
+    useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.repeat) return;
 
+      if (isReportModalOpen) return setIsReportModalOpen(false);
+      if (isPickingLocation) {
+        setIsPickingLocation(false);
+        return setIsReportModalOpen(true);
+      }
+      const el = e.target as HTMLElement;
+      if (el.matches('input, textarea, select')) return el.blur();
+      if (activeTab === 'map' && selectedIssueId) closeInspector();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex font-sans selection:bg-cyan-500 selection:text-slate-950 overflow-x-hidden">
       {/* Left Sidebar */}

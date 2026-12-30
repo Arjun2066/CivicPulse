@@ -41,16 +41,7 @@ export const DetailPanel: React.FC<DetailPanelProps> = ({
     setImageError(false);
   }, [selectedIssue?.id]);
 
-  // Escape key clears selection
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  
 
   if (isLoading) {
     return <InspectorSkeleton />;
@@ -178,6 +169,7 @@ export const DetailPanel: React.FC<DetailPanelProps> = ({
         </div>
         <button
           onClick={onClose}
+          aria-label="Close inspector"
           className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition shrink-0"
         >
           <X className="w-5 h-5" />
