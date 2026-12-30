@@ -1,10 +1,7 @@
 import React, { useRef, useEffect } from 'react';
 import { Search, MapPin, Calendar, AlertCircle, PlusCircle, Bell } from 'lucide-react';
- fix/navigation-a11y-14
-
 import { MUMBAI_WARDS } from '../data/seedIssues';
 import { TIMEFRAMES, type Timeframe } from '../utils/viewState';
- main
 
 interface TopBarProps {
   searchQuery: string;
@@ -104,16 +101,11 @@ export const TopBar: React.FC<TopBarProps> = ({
           <select
             aria-label="Filter by timeframe"
             value={timeframe}
- fix/navigation-a11y-14
-            onChange={(e) => onTimeframeChange(e.target.value)}
-            className="bg-transparent focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 cursor-pointer text-slate-200"
-
             onChange={(e) => {
               const value = TIMEFRAMES.find(timeframe => timeframe === e.target.value);
               if (value) onTimeframeChange(value);
             }}
-            className="bg-transparent focus:outline-none cursor-pointer text-slate-200"
- main
+            className="bg-transparent focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 cursor-pointer text-slate-200"
           >
             {TIMEFRAMES.map(timeframe => (
               <option key={timeframe} value={timeframe}>
