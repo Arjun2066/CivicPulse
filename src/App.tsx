@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useTransition, useCallback } from 'react';
-import { CivicIssue, IssueStatus, IssueCategory } from './types/issue';
+import { CivicIssue, IssueStatus } from './types/issue';
 import { INITIAL_ISSUES } from './data/seedIssues';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
@@ -12,6 +12,7 @@ import { IncidentFeedView } from './components/IncidentFeedView';
 import { WardLeaderboardView } from './components/WardLeaderboardView';
 import { DispatchKanbanView } from './components/DispatchKanbanView';
 import { AuditPrView } from './components/AuditPrView';
+import { parseViewState, serializeViewState } from './utils/viewState';
 
 import { withinViewport, type ViewportBounds } from './utils/viewport';
 
@@ -36,12 +37,19 @@ export default function App() {
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [isInspectorPending, startInspectorTransition] = useTransition();
   const [activeTab, setActiveTab] = useState<string>('map');
-  const [selectedIssueId, setSelectedIssueId] = useState<string | null>(issues[0]?.id || null);
+  const [view, setView] = useState(() =>
+    parseViewState(window.location.search, issues.map(issue => issue.id))
+  );
+  const [focusSelectedIssue, setFocusSelectedIssue] = useState(() =>
+    new URLSearchParams(window.location.search).has('issue')
+  );
+  const { issueId: selectedIssueId, ward: selectedWard, category: categoryFilter, timeframe } = view;
+  const setSelectedIssueId = (issueId: string | null) => {
+    setFocusSelectedIssue(true);
+    setView(previous => ({ ...previous, issueId }));
+  };
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [selectedWard, setSelectedWard] = useState<string>('All Wards');
-  const [timeframe, setTimeframe] = useState<string>('All');
   const [severityFilter, setSeverityFilter] = useState<string>('All');
-  const [categoryFilter, setCategoryFilter] = useState<IssueCategory | 'all'>('all');
   const [viewportBounds, setViewportBounds] = useState<ViewportBounds | null>(null);
 
   const [isReportModalOpen, setIsReportModalOpen] = useState<boolean>(false);
@@ -60,6 +68,28 @@ export default function App() {
   useEffect(() => {
     setIsInitialLoading(false);
   }, []);
+
+  // Replace rather than push so filter changes don't create extra history
+  // entries; keep the rest of the URL (including its hash) intact.
+  useEffect(() => {
+    const location = window.location;
+    const current = location.pathname + location.search + location.hash;
+    const next = serializeViewState(location, view);
+    if (current !== next) {
+      window.history.replaceState(window.history.state, '', next);
+    }
+  }, [view]);
+
+  useEffect(() => {
+    const restoreView = () => {
+      const restored = parseViewState(window.location.search, issues.map(issue => issue.id));
+      setView(restored);
+      setFocusSelectedIssue(true);
+      setActiveTab('map');
+    };
+    window.addEventListener('popstate', restoreView);
+    return () => window.removeEventListener('popstate', restoreView);
+  }, [issues]);
 
   const selectedIssue = issues.find(i => i.id === selectedIssueId) || null;
   const selectIssue = useCallback((issue: CivicIssue) => {
@@ -153,9 +183,9 @@ export default function App() {
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           selectedWard={selectedWard}
-          onWardChange={setSelectedWard}
+          onWardChange={ward => setView(previous => ({ ...previous, ward }))}
           timeframe={timeframe}
-          onTimeframeChange={setTimeframe}
+          onTimeframeChange={timeframe => setView(previous => ({ ...previous, timeframe }))}
           severityFilter={severityFilter}
           onSeverityChange={setSeverityFilter}
           onOpenReportModal={() => setIsReportModalOpen(true)}
@@ -174,12 +204,13 @@ export default function App() {
                   <IssueMap
                     issues={filteredIssues}
                     selectedIssueId={selectedIssueId}
+                    focusSelectedIssue={focusSelectedIssue}
+                    selectedCategoryFilter={categoryFilter}
+                    onCategoryChange={category => setView(previous => ({ ...previous, category }))}
                     onSelectIssue={selectIssue}
                     isPickingLocation={isPickingLocation}
                     onPickLocation={handlePickLocation}
                     pickedLocation={pickedLocation}
-                    categoryFilter={categoryFilter}
-                    onCategoryChange={setCategoryFilter}
                     viewportBounds={viewportBounds}
                     onSearchArea={setViewportBounds}
                   />
@@ -207,7 +238,7 @@ export default function App() {
                 <div className="flex flex-wrap gap-3 items-center text-sm">
                   <span role="status">{categoryIssues.length} matching incidents{viewportBounds ? ' in searched area' : ''}{categoryFilter !== 'all' ? ' · ' + categoryFilter : ''}</span>
                   {viewportBounds && <button className="text-cyan-300 underline" onClick={() => setViewportBounds(null)}>Clear area filter</button>}
-                  {categoryFilter !== 'all' && <button className="text-cyan-300 underline" onClick={() => setCategoryFilter('all')}>Clear category filter</button>}
+                  {categoryFilter !== 'all' && <button className="text-cyan-300 underline" onClick={() => setView(previous => ({ ...previous, category: 'all' }))}>Clear category filter</button>}
                 </div>
               )}
               <IncidentFeedView

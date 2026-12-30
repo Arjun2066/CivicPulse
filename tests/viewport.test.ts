@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { test } from 'vitest';
 import { withinViewport, groupNearby } from '../src/utils/viewport';
 
 test('bounds are inclusive, tolerate empty filter and reject outside points', () => {
