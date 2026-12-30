@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, ThumbsUp, MapPin, Calendar, User, ShieldCheck, CheckCircle2, Clock, MessageSquare, Plus, Send, AlertTriangle } from 'lucide-react';
+import { X, ThumbsUp, MapPin, Calendar, User, ShieldCheck, CheckCircle2, Clock, MessageSquare, Plus, Send, AlertTriangle, Link2, Check } from 'lucide-react';
 import { CivicIssue, IssueStatus } from '../types/issue';
 import { InspectorSkeleton } from './Skeleton';
 import { computeWardMetrics } from '../utils/wardMetrics';
@@ -38,11 +38,19 @@ export const DetailPanel: React.FC<DetailPanelProps> = ({
   const [evidenceUrl, setEvidenceUrl] = useState('');
   const [showDiscussion, setShowDiscussion] = useState(false);
   const [imageError, setImageError] = useState(false);
+  const [shareResult, setShareResult] = useState<{ issueId: string; copied: boolean } | null>(null);
 
   // Reset image error state when selected issue changes
   useEffect(() => {
     setImageError(false);
   }, [selectedIssue?.id]);
+
+  // Clear the share message after a short time
+  useEffect(() => {
+    if (!shareResult) return;
+    const timer = setTimeout(() => setShareResult(null), 2000);
+    return () => clearTimeout(timer);
+  }, [shareResult]);
 
   // Escape key clears selection
   useEffect(() => {
@@ -138,6 +146,21 @@ export const DetailPanel: React.FC<DetailPanelProps> = ({
     setShowEvidenceInput(false);
   };
 
+  const handleShare = async () => {
+    const issueId = selectedIssue.id;
+    const url = window.location.origin + window.location.pathname + '?issue=' + issueId;
+    try {
+      await navigator.clipboard.writeText(url);
+      setShareResult({ issueId, copied: true });
+    } catch (err) {
+      console.error('Failed to copy incident link', err);
+      setShareResult({ issueId, copied: false });
+    }
+  };
+
+  // Only show the message for the incident that was shared
+  const shareMessage = shareResult?.issueId === selectedIssue.id ? shareResult : null;
+
   const stages: { status: IssueStatus; label: string }[] = [
     { status: 'reported', label: 'Reported' },
     { status: 'verified', label: 'Verified' },
@@ -172,12 +195,29 @@ export const DetailPanel: React.FC<DetailPanelProps> = ({
             {selectedIssue.title}
           </h3>
         </div>
-        <button
-          onClick={onClose}
-          className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition shrink-0"
-        >
-          <X className="w-5 h-5" />
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <span
+            role="status"
+            className={`text-[10px] font-semibold ${shareMessage?.copied ? 'text-emerald-400' : 'text-rose-400'}`}
+          >
+            {shareMessage && (shareMessage.copied ? 'Link copied!' : 'Could not copy link')}
+          </span>
+          <button
+            type="button"
+            onClick={handleShare}
+            aria-label="Copy link to this incident"
+            title="Copy link"
+            className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition"
+          >
+            {shareMessage?.copied ? <Check className="w-5 h-5 text-emerald-400" /> : <Link2 className="w-5 h-5" />}
+          </button>
+          <button
+            onClick={onClose}
+            className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
       </div>
 
       <p className="text-xs text-slate-400 flex items-center gap-2">
