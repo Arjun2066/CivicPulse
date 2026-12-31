@@ -1,14 +1,15 @@
 import React, { useRef, useEffect } from 'react';
 import { Search, MapPin, Calendar, AlertCircle, PlusCircle, Bell } from 'lucide-react';
 import { MUMBAI_WARDS } from '../data/seedIssues';
+import { TIMEFRAMES, type Timeframe } from '../utils/viewState';
 
 interface TopBarProps {
   searchQuery: string;
   onSearchChange: (q: string) => void;
   selectedWard: string;
   onWardChange: (ward: string) => void;
-  timeframe: string;
-  onTimeframeChange: (t: string) => void;
+  timeframe: Timeframe;
+  onTimeframeChange: (t: Timeframe) => void;
   severityFilter: string;
   onSeverityChange: (s: string) => void;
   onOpenReportModal: () => void;
@@ -86,13 +87,11 @@ export const TopBar: React.FC<TopBarProps> = ({
             onChange={(e) => onWardChange(e.target.value)}
             className="bg-transparent focus:outline-none cursor-pointer text-slate-200"
           >
-            <option value="All Wards">All Mumbai Wards (24)</option>
-            <option value="S Ward (Bhandup)">S Ward (Bhandup)</option>
-            <option value="S Ward (Powai)">S Ward (Powai)</option>
-            <option value="L Ward (Kurla)">L Ward (Kurla)</option>
-            <option value="N Ward (Ghatkopar)">N Ward (Ghatkopar)</option>
-            <option value="T Ward (Mulund)">T Ward (Mulund)</option>
-            <option value="K East (Andheri)">K East (Andheri)</option>
+            {MUMBAI_WARDS.map(ward => (
+              <option key={ward} value={ward}>
+                {ward === 'All Wards' ? 'All Mumbai Wards (24)' : ward}
+              </option>
+            ))}
           </select>
         </div>
 
@@ -101,13 +100,17 @@ export const TopBar: React.FC<TopBarProps> = ({
           <Calendar className="w-3.5 h-3.5 text-blue-400 mr-2 shrink-0" />
           <select
             value={timeframe}
-            onChange={(e) => onTimeframeChange(e.target.value)}
+            onChange={(e) => {
+              const value = TIMEFRAMES.find(timeframe => timeframe === e.target.value);
+              if (value) onTimeframeChange(value);
+            }}
             className="bg-transparent focus:outline-none cursor-pointer text-slate-200"
           >
-            <option value="All">All Time</option>
-            <option value="Last 24h">Last 24h</option>
-            <option value="Last 7d">Last 7d</option>
-            <option value="Last 30d">Last 30d</option>
+            {TIMEFRAMES.map(timeframe => (
+              <option key={timeframe} value={timeframe}>
+                {timeframe === 'All' ? 'All Time' : timeframe}
+              </option>
+            ))}
           </select>
         </div>
 
