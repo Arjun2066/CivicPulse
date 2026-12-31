@@ -166,7 +166,10 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex font-sans selection:bg-cyan-500 selection:text-slate-950 overflow-x-hidden">
+    <div
+      data-print-map={activeTab === 'map' ? 'true' : undefined}
+      className="min-h-screen bg-slate-950 text-slate-100 flex font-sans selection:bg-cyan-500 selection:text-slate-950 overflow-x-hidden"
+    >
       {/* Left Sidebar */}
       <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} />
 
@@ -189,6 +192,14 @@ export default function App() {
         <div className="flex-1 p-6 space-y-6 overflow-y-auto">
           {activeTab === 'map' && (
             <>
+              <h1 className="hidden print:block text-2xl font-black tracking-tight border-b pb-3">
+                CivicPulse Ward Report
+              </h1>
+
+              <p className="hidden print:block text-xs font-semibold uppercase tracking-wider mb-2">
+                City-wide summary (all wards)
+              </p>
+
               {/* Executive KPI Metric Row */}
               <KpiMetricRow issues={issues} isLoading={isInitialLoading} />
 
