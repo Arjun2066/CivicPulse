@@ -91,13 +91,25 @@ export function createIssueApi(
     }
   }
 
-  function offline() {
-    mode = 'offline';
-    // Keep reports created during an earlier offline session; server data wins
-    // for shared IDs when the connection was previously available.
+  function withOfflineReports() {
+    // Keep reports created during an earlier offline session; the server
+    // wins for shared IDs. Never write into the local-only storage key.
     const existing = read(key) ?? [];
     const ids = new Set(issues.map(issue => issue.id));
-    issues = [...issues, ...existing.filter(issue => !ids.has(issue.id))];
+    return [...issues, ...existing.filter(issue => !ids.has(issue.id))];
+  }
+
+  function cacheServerSnapshot() {
+    // Keep the online UI authoritative, but retain offline-only reports in
+    // the backend-scoped cache for subsequent offline sessions.
+    try { browserStorage?.setItem(key, JSON.stringify(withOfflineReports())); } catch {
+      // Storage is best effort, just as it is for offline writes.
+    }
+  }
+
+  function offline() {
+    mode = 'offline';
+    issues = withOfflineReports();
     persist();
   }
 
@@ -108,6 +120,7 @@ export function createIssueApi(
           const result = await request<CivicIssue[]>('/issues');
           if (!Array.isArray(result)) throw new ApiError('Invalid issue list.');
           issues = result;
+          cacheServerSnapshot();
         } catch (error) {
           if (!(error instanceof Unavailable)) throw error;
           offline();
@@ -128,6 +141,7 @@ export function createIssueApi(
           issues = issues.some(issue => issue.id === updated.id)
             ? issues.map(issue => issue.id === updated.id ? updated : issue)
             : [updated, ...issues];
+          cacheServerSnapshot();
           return issues;
         } catch (error) {
           if (!(error instanceof Unavailable)) throw error;

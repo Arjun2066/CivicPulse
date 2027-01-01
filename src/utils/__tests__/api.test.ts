@@ -37,6 +37,46 @@ describe('optional issue API', () => {
     expect(storage.getItem(STORAGE_KEY)).toBeNull();
   });
 
+  it('recovers the last successful server read on a fresh offline visit', async () => {
+    const storage = memory();
+    const serverIssue = { ...INITIAL_ISSUES[0], id: 'server-only' };
+    const api = createIssueApi('http://api.test/', storage, vi.fn().mockResolvedValueOnce(json([serverIssue])));
+    expect(await api.load()).toEqual([serverIssue]);
+    const reopened = createIssueApi('http://api.test', storage, vi.fn().mockRejectedValue(new TypeError('offline')));
+    expect(await reopened.load()).toEqual([serverIssue]);
+    expect(reopened.mode()).toBe('offline');
+    expect(storage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it('recovers successful server creates and updates after a reload', async () => {
+    const storage = memory();
+    const created = { ...report, createdAt: new Date().toISOString(), upvotes: 1, comments: [] };
+    const updated = { ...created, status: 'verified', upvotes: 2 };
+    const fetcher = vi.fn().mockResolvedValueOnce(json([]))
+      .mockResolvedValueOnce(json(created)).mockResolvedValueOnce(json(updated));
+    const api = createIssueApi('http://api.test', storage, fetcher);
+    await api.create(report);
+    await api.status(report.id, 'verified');
+    const offline = vi.fn().mockRejectedValue(new TypeError('offline'));
+    expect(await createIssueApi('http://api.test', storage, offline).load()).toEqual([updated]);
+    expect(storage.getItem(STORAGE_KEY)).toBeNull();
+    // A different backend must not see this backend's cached report.
+    expect((await createIssueApi('http://other.test', storage, offline).load())
+      .some(i => i.id === report.id)).toBe(false);
+  });
+
+  it('keeps offline-only reports in the cache without adding them to the online list', async () => {
+    const storage = memory();
+    const unavailable = vi.fn().mockRejectedValue(new TypeError('offline'));
+    await createIssueApi('http://api.test', storage, unavailable).create(report);
+    const fresh = { ...INITIAL_ISSUES[0], status: 'resolved' };
+    const online = createIssueApi('http://api.test', storage, vi.fn().mockResolvedValueOnce(json([fresh])));
+    expect(await online.load()).toEqual([fresh]);
+    const recovered = await createIssueApi('http://api.test', storage, unavailable).load();
+    expect(recovered.find(i => i.id === fresh.id)).toEqual(fresh);
+    expect(recovered.some(i => i.id === report.id)).toBe(true);
+  });
+
   it('falls back on connection failure and persists offline edits', async () => {
     const storage = memory();
     const fetcher = vi.fn().mockRejectedValue(new TypeError('network'));
@@ -63,7 +103,7 @@ describe('optional issue API', () => {
     await expect(api.create(report)).rejects.toBeInstanceOf(ApiError);
     expect(api.mode()).toBe('server');
     expect(api.snapshot()).toHaveLength(12);
-    expect(storage.getItem(STORAGE_KEY + ':offline:http://api.test')).toBeNull();
+    expect(JSON.parse(storage.getItem(STORAGE_KEY + ':offline:http://api.test')!)).toEqual(INITIAL_ISSUES);
   });
 
   it('preserves the live snapshot when the server drops during a mutation', async () => {
