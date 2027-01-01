@@ -5,6 +5,7 @@ import type { CategoryFilter } from '../utils/viewState';
 import { Radio, Layers, Flame, MapPin } from 'lucide-react';
 import { getHeatmapPoints, WeightedHeatmapLayer } from '../utils/heatmap';
 import { buildIssuePopupHtml, buildIssueTooltipHtml } from '../utils/sanitize';
+import { EmptyState } from './EmptyState';
 
 interface IssueMapProps {
   issues: CivicIssue[];
@@ -16,7 +17,11 @@ interface IssueMapProps {
   isPickingLocation: boolean;
   onPickLocation: (lat: number, lng: number) => void;
   pickedLocation?: { lat: number; lng: number } | null;
+  onResetFilters: () => void;
 }
+
+const matchesCategory = (issue: CivicIssue, filter: CategoryFilter) =>
+  filter === 'all' || issue.category === filter;
 
 const CATEGORY_COLORS: Record<string, string> = {
   pothole: '#f59e0b',     // Amber
@@ -35,7 +40,8 @@ export const IssueMap: React.FC<IssueMapProps> = ({
   onSelectIssue,
   isPickingLocation,
   onPickLocation,
-  pickedLocation
+  pickedLocation,
+  onResetFilters
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -158,7 +164,7 @@ export const IssueMap: React.FC<IssueMapProps> = ({
 
     layerGroup.clearLayers();
 
-    const filtered = issues.filter(i => selectedCategoryFilter === 'all' || i.category === selectedCategoryFilter);
+    const filtered = issues.filter(i => matchesCategory(i, selectedCategoryFilter));
     heatLayer.setPoints(displayMode === 'pins' ? [] : getHeatmapPoints(filtered));
 
     if (displayMode === 'heatmap') return;
@@ -201,8 +207,7 @@ export const IssueMap: React.FC<IssueMapProps> = ({
   // If filters hide it, keep the inspector open without panning to a hidden
   // marker. It will be focused when the matching marker becomes visible.
   const selectedMapIssue = issues.find(issue =>
-    issue.id === selectedIssueId &&
-    (selectedCategoryFilter === 'all' || issue.category === selectedCategoryFilter)
+    issue.id === selectedIssueId && matchesCategory(issue, selectedCategoryFilter)
   );
   const focusId = selectedMapIssue?.id;
   const focusLat = selectedMapIssue?.lat;
@@ -306,6 +311,12 @@ export const IssueMap: React.FC<IssueMapProps> = ({
       <div className="relative flex-1 w-full bg-slate-950">
         <div ref={mapContainerRef} className="w-full h-full z-10" />
 
+        <EmptyState
+          show={!isPickingLocation && !issues.some(i => matchesCategory(i, selectedCategoryFilter))}
+          onReset={onResetFilters}
+          className="absolute inset-0 z-20 flex items-center p-4 pointer-events-none"
+        />
+
         {isPickingLocation && (
           <div className="absolute top-4 left-1/2 -translate-x-1/2 z-35 bg-cyan-600/95 backdrop-blur-md text-white px-5 py-2.5 rounded-full shadow-2xl border border-cyan-300/50 text-xs font-bold flex items-center gap-2 animate-pulse">
             <span className="w-2.5 h-2.5 rounded-full bg-white animate-ping"></span>
@@ -320,7 +331,7 @@ export const IssueMap: React.FC<IssueMapProps> = ({
           Live Ticker
         </span>
         <span className="truncate text-slate-300">
-          • Recent Incident: {issues[0]?.title} reported at {issues[0]?.ward} ({issues[0]?.landmark}) • SWoC Contributor branch active.
+          • {issues[0] ? `Recent Incident: ${issues[0].title} reported at ${issues[0].ward} (${issues[0].landmark})` : 'No recent incidents'} • SWoC Contributor branch active.
         </span>
       </div>
     </div>

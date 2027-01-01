@@ -1,17 +1,20 @@
 import React from 'react';
 import { CivicIssue } from '../types/issue';
 import { ClipboardList, MapPin, ThumbsUp, ShieldCheck } from 'lucide-react';
+import { EmptyState } from './EmptyState';
 
 interface IncidentFeedViewProps {
   issues: CivicIssue[];
   onSelectIssue: (issue: CivicIssue) => void;
   onJumpToMap: () => void;
+  onResetFilters: () => void;
 }
 
 export const IncidentFeedView: React.FC<IncidentFeedViewProps> = ({
   issues,
   onSelectIssue,
-  onJumpToMap
+  onJumpToMap,
+  onResetFilters
 }) => {
   return (
     <div className="space-y-4 animate-fadeIn select-none">
@@ -22,6 +25,7 @@ export const IncidentFeedView: React.FC<IncidentFeedViewProps> = ({
         <p className="text-xs text-slate-400 mb-6">Complete chronological list of all hyperlocal Mumbai civic incidents.</p>
 
         <div className="space-y-3">
+          <EmptyState show={issues.length === 0} onReset={onResetFilters} />
           {issues.map((i) => (
             <div
               key={i.id}
