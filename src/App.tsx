@@ -254,7 +254,7 @@ const closeInspector = () => {
                   <DetailPanel
                     selectedIssue={selectedIssue}
                     isLoading={isInitialLoading || isInspectorPending}
-                    onClose={() => setSelectedIssueId(null)}
+                    onClose={closeInspector}
                     onUpvote={handleUpvote}
                     onStatusChange={handleStatusChange}
                     onAddComment={handleAddComment}

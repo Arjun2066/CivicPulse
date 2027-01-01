@@ -56,9 +56,6 @@ export const DetailPanel: React.FC<DetailPanelProps> = ({
     setImageError(false);
   }, [selectedIssue?.id]);
 
- feat/4-keyboard-a11y
-  
-
   // Clear the share message after a short time
   useEffect(() => {
     if (!shareResult) return;
@@ -66,17 +63,7 @@ export const DetailPanel: React.FC<DetailPanelProps> = ({
     return () => clearTimeout(timer);
   }, [shareResult]);
 
-  // Escape key clears selection
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
- main
+  // Escape is handled centrally by App so dialogs take precedence.
 
   if (isLoading) {
     return <InspectorSkeleton />;
@@ -244,21 +231,13 @@ export const DetailPanel: React.FC<DetailPanelProps> = ({
           </button>
           <button
             onClick={onClose}
+            aria-label="Close inspector"
             className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
- feat/4-keyboard-a11y
-        <button
-          onClick={onClose}
-          aria-label="Close inspector"
-          className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition shrink-0"
-        >
-          <X className="w-5 h-5" />
-        </button>
 
- main
       </div>
 
       <p className="text-xs text-slate-400 flex items-center gap-2">
