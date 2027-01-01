@@ -1,8 +1,8 @@
 @import "tailwindcss";
- feat/4-keyboard-a11y
 :where(button, input, select, textarea, a[href]):focus-visible {
   outline: 2px solid var(--color-cyan-400);
   outline-offset: 2px;
+}
 
 
 @media print {
@@ -163,5 +163,4 @@
     break-inside: avoid;
     page-break-inside: avoid;
   }
- main
 }

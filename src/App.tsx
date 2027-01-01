@@ -13,6 +13,7 @@ import { WardLeaderboardView } from './components/WardLeaderboardView';
 import { DispatchKanbanView } from './components/DispatchKanbanView';
 import { AuditPrView } from './components/AuditPrView';
 import { parseViewState, serializeViewState } from './utils/viewState';
+import { useOnlineStatus } from './hooks/useOnlineStatus';
 
 const STORAGE_KEY = 'civicpulse_mumbai_command_center_v3';
 
@@ -32,6 +33,7 @@ export default function App() {
     return INITIAL_ISSUES;
   });
 
+  const isOnline = useOnlineStatus();
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [isInspectorPending, startInspectorTransition] = useTransition();
   const [activeTab, setActiveTab] = useState<string>('map');
@@ -211,6 +213,7 @@ const closeInspector = () => {
           severityFilter={severityFilter}
           onSeverityChange={setSeverityFilter}
           onOpenReportModal={() => setIsReportModalOpen(true)}
+          isOnline={isOnline}
         />
 
         {/* Dynamic View Body */}
@@ -241,6 +244,7 @@ const closeInspector = () => {
                     isPickingLocation={isPickingLocation}
                     onPickLocation={handlePickLocation}
                     pickedLocation={pickedLocation}
+                    isOnline={isOnline}
                   />
                 </div>
 
