@@ -62,6 +62,8 @@ export const DetailPanel: React.FC<DetailPanelProps> = ({
     setImageError(false);
   }, [selectedIssue?.id, selectedIssue?.imageUrl]);
 
+ fix/navigation-a11y-14
+
   // Invalidate pending draft cleanup before the next incident can be edited.
   useLayoutEffect(() => {
     commentRevision.current += 1;
@@ -70,6 +72,7 @@ export const DetailPanel: React.FC<DetailPanelProps> = ({
     setShowEvidenceInput(false);
   }, [selectedIssue?.id]);
 
+ main
   // Clear the share message after a short time
   useEffect(() => {
     if (!shareResult) return;
@@ -77,7 +80,20 @@ export const DetailPanel: React.FC<DetailPanelProps> = ({
     return () => clearTimeout(timer);
   }, [shareResult]);
 
+ fix/navigation-a11y-14
+  // Escape key clears selection
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
   // Escape is handled centrally by App so dialogs take precedence.
+ main
 
   if (isLoading) {
     return <InspectorSkeleton />;
@@ -271,7 +287,10 @@ export const DetailPanel: React.FC<DetailPanelProps> = ({
             <X className="w-5 h-5" />
           </button>
         </div>
+ fix/navigation-a11y-14
 
+
+ main
       </div>
 
       <p className="text-xs text-slate-400 flex items-center gap-2">
