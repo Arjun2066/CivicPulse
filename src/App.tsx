@@ -1,6 +1,19 @@
+ feat/8-viewport-clustering
+import React, { useState, useEffect, useTransition, useCallback } from 'react';
+
+ feat/5-export-incidents
+import React, { useState, useEffect, useTransition } from 'react';
+import { CivicIssue, IssueCategory, IssueStatus } from './types/issue';
+
 import React, { useState, useEffect, useTransition, useRef } from 'react';
+ main
 import { CivicIssue, IssueStatus } from './types/issue';
+ feat/13-optional-fastapi-backend
 import { createIssueApi, newId } from './utils/api';
+
+ main
+import { INITIAL_ISSUES } from './data/seedIssues';
+ main
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { KpiMetricRow } from './components/KpiMetricRow';
@@ -12,7 +25,15 @@ import { IncidentFeedView } from './components/IncidentFeedView';
 import { WardLeaderboardView } from './components/WardLeaderboardView';
 import { DispatchKanbanView } from './components/DispatchKanbanView';
 import { AuditPrView } from './components/AuditPrView';
+ feat/13-optional-fastapi-backend
 import { parseLoadingViewState, reconcileLoadedView, serializeViewState } from './utils/viewState';
+
+import { matchesTimeframe, parseViewState, serializeViewState } from './utils/viewState';
+
+import { withinViewport, type ViewportBounds } from './utils/viewport';
+
+const STORAGE_KEY = 'civicpulse_mumbai_command_center_v3';
+ main
 
 export default function App() {
   const [api] = useState(() => createIssueApi());
@@ -29,13 +50,18 @@ export default function App() {
   const [focusSelectedIssue, setFocusSelectedIssue] = useState(() =>
     new URLSearchParams(window.location.search).has('issue')
   );
-  const { issueId: selectedIssueId, ward: selectedWard, category, timeframe } = view;
+  const { issueId: selectedIssueId, ward: selectedWard, category: categoryFilter, timeframe } = view;
   const setSelectedIssueId = (issueId: string | null) => {
     setFocusSelectedIssue(true);
     setView(previous => ({ ...previous, issueId, defaultIssue: false }));
   };
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [severityFilter, setSeverityFilter] = useState<string>('All');
+feat/8-viewport-clustering
+  const [viewportBounds, setViewportBounds] = useState<ViewportBounds | null>(null);
+
+  const [categoryFilter, setCategoryFilter] = useState<IssueCategory | 'all'>('all');
+ main
 
   const [isReportModalOpen, setIsReportModalOpen] = useState<boolean>(false);
   const [isPickingLocation, setIsPickingLocation] = useState<boolean>(false);
@@ -83,6 +109,11 @@ export default function App() {
   }, [issues, isInitialLoading]);
 
   const selectedIssue = issues.find(i => i.id === selectedIssueId) || null;
+ feat/8-viewport-clustering
+  const selectIssue = useCallback((issue: CivicIssue) => {
+    startInspectorTransition(() => setSelectedIssueId(issue.id));
+  }, [startInspectorTransition]);
+
   const inspectorOpener = useRef<HTMLElement | null>(null);
 
   const selectIssue = (issue: CivicIssue) => {
@@ -90,6 +121,7 @@ export default function App() {
     startInspectorTransition(() => setSelectedIssueId(issue.id));
   };
 
+ feat/13-optional-fastapi-backend
   const closeInspector = () => {
     setSelectedIssueId(null);
     const el = inspectorOpener.current;
@@ -97,10 +129,22 @@ export default function App() {
     else document.getElementById('incident-search')?.focus();
   };
 
+const closeInspector = () => {
+  setSelectedIssueId(null);
+  const el = inspectorOpener.current;
+  if (el && el !== document.body && el.isConnected) el.focus();
+  else document.getElementById('incident-search')?.focus();
+};
+ main
+ main
+
   // Filter issues
+  const now = Date.now();
   const filteredIssues = issues.filter(issue => {
+    if (!withinViewport(issue, viewportBounds)) return false;
     if (selectedWard !== 'All Wards' && issue.ward !== selectedWard) return false;
     if (severityFilter !== 'All' && issue.severity !== severityFilter) return false;
+    if (!matchesTimeframe(issue.createdAt, timeframe, now)) return false;
     if (searchQuery.trim() !== '') {
       const q = searchQuery.toLowerCase();
       const matchTitle = issue.title.toLowerCase().includes(q);
@@ -112,6 +156,7 @@ export default function App() {
     return true;
   });
 
+ feat/13-optional-fastapi-backend
   const applyMutation = async (operation: Promise<CivicIssue[]>) => {
     try {
       const result = await operation;
@@ -123,6 +168,55 @@ export default function App() {
       setApiError(error instanceof Error ? error.message : 'Unable to save issue.');
       return false;
     }
+
+ feat/8-viewport-clustering
+  const categoryIssues = filteredIssues.filter(issue => categoryFilter === 'all' || issue.category === categoryFilter);
+
+ feat/5-export-incidents
+  // The map applies the category itself so that its chip counts stay correct.
+  const feedIssues = filteredIssues.filter(
+    issue => categoryFilter === 'all' || issue.category === categoryFilter
+  );
+
+  cost resetFilters = () => {
+    setView(previous => ({ ...previous, ward: 'All Wards', category: 'all', timeframe: 'All' }));
+    setSeverityFilter('All');
+    setSearchQuery('');
+    // The Reset button unmounts, so move focus somewhere useful.
+    document.getElementById('incident-search')?.focus();
+  };
+ main
+ main
+
+  const handleUpvote = (id: string) => {
+    setIssues(prev =>
+      prev.map(i => (i.id === id ? { ...i, upvotes: i.upvotes + 1 } : i))
+    );
+  };
+
+  const handleStatusChange = (id: string, newStatus: IssueStatus) => {
+    setIssues(prev =>
+      prev.map(i => (i.id === id ? { ...i, status: newStatus } : i))
+    );
+  };
+
+  const handleAddComment = (issueId: string, text: string) => {
+    setIssues(prev =>
+      prev.map(i => {
+        if (i.id !== issueId) return i;
+        const newComment = {
+          id: `comment-${Date.now()}`,
+          author: '@swoc_contributor',
+          text,
+          timestamp: 'Just now'
+        };
+        return {
+          ...i,
+          comments: [...(i.comments || []), newComment]
+        };
+      })
+    );
+ main
   };
 
   const handleUpvote = (id: string) => { void applyMutation(api.upvote(id)); };
@@ -143,14 +237,18 @@ export default function App() {
     return true;
   };
 
-  const handlePickLocation = (lat: number, lng: number) => {
+  const handlePickLocation = useCallback((lat: number, lng: number) => {
     setPickedLocation({ lat, lng });
     setIsPickingLocation(false);
     setIsReportModalOpen(true);
+ feat/8-viewport-clustering
+  }, []);
+
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.repeat) return;
+ main
 
       if (isReportModalOpen) return; // The report dialog owns Escape, including while saving.
       if (isPickingLocation) {
@@ -202,7 +300,7 @@ export default function App() {
               </p>
 
               {/* Executive KPI Metric Row */}
-              <KpiMetricRow issues={issues} isLoading={isInitialLoading} />
+              <KpiMetricRow issues={categoryIssues} isLoading={isInitialLoading} scoped={!!viewportBounds || categoryFilter !== 'all' || selectedWard !== 'All Wards' || severityFilter !== 'All' || !!searchQuery.trim()} />
 
               {/* Main Split Workspace (65% Spatial Map / 35% Analytics & Inspector) */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -211,12 +309,23 @@ export default function App() {
                     issues={filteredIssues}
                     selectedIssueId={selectedIssueId}
                     focusSelectedIssue={focusSelectedIssue}
-                    selectedCategoryFilter={category}
+                    selectedCategoryFilter={categoryFilter}
                     onCategoryChange={category => setView(previous => ({ ...previous, category }))}
                     onSelectIssue={selectIssue}
                     isPickingLocation={isPickingLocation}
                     onPickLocation={handlePickLocation}
                     pickedLocation={pickedLocation}
+ feat/8-viewport-clustering
+                    viewportBounds={viewportBounds}
+                    onSearchArea={setViewportBounds}
+
+ feat/5-export-incidents
+                    selectedCategoryFilter={categoryFilter}
+                    onCategoryChange={setCategoryFilter}
+
+                    onResetFilters={resetFilters}
+ main
+ main
                   />
                 </div>
 
@@ -237,11 +346,31 @@ export default function App() {
 
           {activeTab === 'analytics' && <AnalyticsView issues={issues} />}
           {activeTab === 'feed' && (
+ feat/8-viewport-clustering
+            <>
+              {(viewportBounds || categoryFilter !== 'all') && (
+                <div className="flex flex-wrap gap-3 items-center text-sm">
+                  <span role="status">{categoryIssues.length} matching incidents{viewportBounds ? ' in searched area' : ''}{categoryFilter !== 'all' ? ' · ' + categoryFilter : ''}</span>
+                  {viewportBounds && <button className="text-cyan-300 underline" onClick={() => setViewportBounds(null)}>Clear area filter</button>}
+                  {categoryFilter !== 'all' && <button className="text-cyan-300 underline" onClick={() => setView(previous => ({ ...previous, category: 'all' }))}>Clear category filter</button>}
+                </div>
+              )}
+              <IncidentFeedView
+                issues={categoryIssues}
+                onSelectIssue={selectIssue}
+                onJumpToMap={() => setActiveTab('map')}
+              />
+            </>
+
             <IncidentFeedView
-              issues={filteredIssues}
+              issues={feedIssues}
+              categoryFilter={categoryFilter}
+              onClearCategory={() => setCategoryFilter('all')}
               onSelectIssue={selectIssue}
               onJumpToMap={() => setActiveTab('map')}
+              onResetFilters={resetFilters}
             />
+ main
           )}
           {activeTab === 'leaderboards' && <WardLeaderboardView />}
           {activeTab === 'dispatch' && (
