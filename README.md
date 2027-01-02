@@ -56,7 +56,56 @@ git clone [https://github.com/CoderSoham345/CivicPulse.git](https://github.com/C
 cd CivicPulse
 
 # 2. Install dependencies
-npm install
+npm install --legacy-peer-deps
 
 # 3. Start the development server
 npm run dev
+```
+
+### Optional SQLite backend
+
+The frontend works without Python or any API key. To share incidents, status changes
+and upvotes across browser sessions, start the optional API from the repository root
+(Python 3.10+):
+
+```bash
+python -m venv .venv
+# macOS/Linux:
+source .venv/bin/activate
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+python -m pip install -r backend/requirements.txt
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+Set `VITE_API_URL=http://localhost:8000` in a frontend `.env.local` file and restart
+Vite. The API initializes SQLite with the same demo incidents as the frontend.
+Data survives API restarts in `backend/civicpulse.sqlite3` (override with
+`CIVICPULSE_DB`). To allow another frontend origin, set `CIVICPULSE_ORIGINS` to
+a comma-separated list of allowed origins before launching the API.
+
+| Endpoint | Purpose |
+| --- | --- |
+| GET /issues | List persisted incidents |
+| POST /issues | Create incident (client supplies unique ID) |
+| PATCH /issues/{id}/status | Update status |
+| POST /issues/{id}/upvote | Upvote once per browser identifier |
+| POST /issues/{id}/comments | Add a comment |
+| PATCH /issues/{id}/evidence | Update evidence URL |
+
+A network failure or four-second timeout switches the session to browser-only
+storage, with an onscreen notice. HTTP errors are shown instead of silently
+saving rejected writes. Reload to reconnect; offline edits are not automatically
+uploaded or reconciled, and a timed-out write may already have reached the server.
+The original local-only store remains separate from configured-backend offline
+storage. Browser identifiers prevent accidental duplicate votes, not abuse:
+this is an unauthenticated development/demo API, not a production civic service.
+
+Run backend and frontend tests:
+
+```bash
+python -m pip install -r backend/requirements-dev.txt
+python -m pytest backend/tests -q
+npm test
+npm run lint
+npm run build
+```
