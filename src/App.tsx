@@ -1,5 +1,10 @@
+ feat/5-export-incidents
+import React, { useState, useEffect, useTransition } from 'react';
+import { CivicIssue, IssueCategory, IssueStatus } from './types/issue';
+
 import React, { useState, useEffect, useTransition, useRef } from 'react';
 import { CivicIssue, IssueStatus } from './types/issue';
+ main
 import { INITIAL_ISSUES } from './data/seedIssues';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
@@ -48,6 +53,7 @@ export default function App() {
   };
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [severityFilter, setSeverityFilter] = useState<string>('All');
+  const [categoryFilter, setCategoryFilter] = useState<IssueCategory | 'all'>('all');
 
   const [isReportModalOpen, setIsReportModalOpen] = useState<boolean>(false);
   const [isPickingLocation, setIsPickingLocation] = useState<boolean>(false);
@@ -120,13 +126,20 @@ const closeInspector = () => {
     return true;
   });
 
-  const resetFilters = () => {
+ feat/5-export-incidents
+  // The map applies the category itself so that its chip counts stay correct.
+  const feedIssues = filteredIssues.filter(
+    issue => categoryFilter === 'all' || issue.category === categoryFilter
+  );
+
+  cost resetFilters = () => {
     setView(previous => ({ ...previous, ward: 'All Wards', category: 'all', timeframe: 'All' }));
     setSeverityFilter('All');
     setSearchQuery('');
     // The Reset button unmounts, so move focus somewhere useful.
     document.getElementById('incident-search')?.focus();
   };
+ main
 
   const handleUpvote = (id: string) => {
     setIssues(prev =>
@@ -251,7 +264,12 @@ const closeInspector = () => {
                     isPickingLocation={isPickingLocation}
                     onPickLocation={handlePickLocation}
                     pickedLocation={pickedLocation}
+ feat/5-export-incidents
+                    selectedCategoryFilter={categoryFilter}
+                    onCategoryChange={setCategoryFilter}
+
                     onResetFilters={resetFilters}
+ main
                   />
                 </div>
 
@@ -273,7 +291,9 @@ const closeInspector = () => {
           {activeTab === 'analytics' && <AnalyticsView issues={issues} />}
           {activeTab === 'feed' && (
             <IncidentFeedView
-              issues={filteredIssues}
+              issues={feedIssues}
+              categoryFilter={categoryFilter}
+              onClearCategory={() => setCategoryFilter('all')}
               onSelectIssue={selectIssue}
               onJumpToMap={() => setActiveTab('map')}
               onResetFilters={resetFilters}

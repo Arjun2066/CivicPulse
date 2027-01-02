@@ -17,7 +17,12 @@ interface IssueMapProps {
   isPickingLocation: boolean;
   onPickLocation: (lat: number, lng: number) => void;
   pickedLocation?: { lat: number; lng: number } | null;
+ feat/5-export-incidents
+  selectedCategoryFilter: IssueCategory | 'all';
+  onCategoryChange: (category: IssueCategory | 'all') => void;
+
   onResetFilters: () => void;
+ main
 }
 
 const matchesCategory = (issue: CivicIssue, filter: CategoryFilter) =>
@@ -41,7 +46,12 @@ export const IssueMap: React.FC<IssueMapProps> = ({
   isPickingLocation,
   onPickLocation,
   pickedLocation,
+ feat/5-export-incidents
+  selectedCategoryFilter,
+  onCategoryChange
+
   onResetFilters
+ main
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -291,7 +301,11 @@ export const IssueMap: React.FC<IssueMapProps> = ({
             <button
               key={cat.key}
               aria-pressed={isActive}
+ feat/5-export-incidents
+              onClick={() => onCategoryChange(cat.key as IssueCategory | 'all')}
+
               onClick={() => onCategoryChange(cat.key)}
+ main
               className={`px-3 py-1 rounded-xl text-xs font-medium whitespace-nowrap transition border flex items-center gap-1.5 ${
                 isActive
                   ? 'bg-cyan-600 text-white border-cyan-400 shadow-md shadow-cyan-600/30'
