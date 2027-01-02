@@ -120,6 +120,14 @@ const closeInspector = () => {
     return true;
   });
 
+  const resetFilters = () => {
+    setView(previous => ({ ...previous, ward: 'All Wards', category: 'all', timeframe: 'All' }));
+    setSeverityFilter('All');
+    setSearchQuery('');
+    // The Reset button unmounts, so move focus somewhere useful.
+    document.getElementById('incident-search')?.focus();
+  };
+
   const handleUpvote = (id: string) => {
     setIssues(prev =>
       prev.map(i => (i.id === id ? { ...i, upvotes: i.upvotes + 1 } : i))
@@ -243,6 +251,7 @@ const closeInspector = () => {
                     isPickingLocation={isPickingLocation}
                     onPickLocation={handlePickLocation}
                     pickedLocation={pickedLocation}
+                    onResetFilters={resetFilters}
                   />
                 </div>
 
@@ -267,6 +276,7 @@ const closeInspector = () => {
               issues={filteredIssues}
               onSelectIssue={selectIssue}
               onJumpToMap={() => setActiveTab('map')}
+              onResetFilters={resetFilters}
             />
           )}
           {activeTab === 'leaderboards' && <WardLeaderboardView />}
