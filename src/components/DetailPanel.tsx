@@ -2,9 +2,11 @@ import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { X, ThumbsUp, MapPin, Calendar, User, ShieldCheck, CheckCircle2, Clock, MessageSquare, Plus, Send, AlertTriangle, Link2, Check } from 'lucide-react';
 import { CivicIssue, IssueStatus } from '../types/issue';
 import { InspectorSkeleton } from './Skeleton';
+import { computeWardMetrics } from '../utils/wardMetrics';
 
 interface DetailPanelProps {
   selectedIssue: CivicIssue | null;
+  issues?: CivicIssue[];
   isLoading?: boolean;
   onClose: () => void;
   onUpvote: (id: string) => void;
@@ -37,6 +39,7 @@ function formatReportedDate(createdAt: string): string {
 
 export const DetailPanel: React.FC<DetailPanelProps> = ({
   selectedIssue,
+  issues = [],
   isLoading = false,
   onClose,
   onUpvote,
@@ -121,45 +124,38 @@ export const DetailPanel: React.FC<DetailPanelProps> = ({
           </div>
 
           <div className="space-y-3">
-            <div>
-              <div className="flex justify-between text-xs mb-1">
-                <span className="text-slate-300 font-semibold">S Ward (Powai / Bhandup)</span>
-                <span className="text-cyan-400 font-bold">84% resolved</span>
-              </div>
-              <div className="w-full bg-slate-950 h-2 rounded-full overflow-hidden border border-slate-800">
-                <div className="bg-gradient-to-r from-cyan-500 to-blue-500 h-full w-[84%] rounded-full"></div>
-              </div>
-            </div>
-
-            <div>
-              <div className="flex justify-between text-xs mb-1">
-                <span className="text-slate-300 font-semibold">L Ward (Kurla)</span>
-                <span className="text-emerald-400 font-bold">91% resolved</span>
-              </div>
-              <div className="w-full bg-slate-950 h-2 rounded-full overflow-hidden border border-slate-800">
-                <div className="bg-gradient-to-r from-emerald-500 to-teal-500 h-full w-[91%] rounded-full"></div>
-              </div>
-            </div>
-
-            <div>
-              <div className="flex justify-between text-xs mb-1">
-                <span className="text-slate-300 font-semibold">N Ward (Ghatkopar)</span>
-                <span className="text-amber-400 font-bold">48% resolved</span>
-              </div>
-              <div className="w-full bg-slate-950 h-2 rounded-full overflow-hidden border border-slate-800">
-                <div className="bg-gradient-to-r from-amber-500 to-orange-500 h-full w-[48%] rounded-full"></div>
-              </div>
-            </div>
-
-            <div>
-              <div className="flex justify-between text-xs mb-1">
-                <span className="text-slate-300 font-semibold">K East (Andheri)</span>
-                <span className="text-rose-400 font-bold">34% resolved</span>
-              </div>
-              <div className="w-full bg-slate-950 h-2 rounded-full overflow-hidden border border-slate-800">
-                <div className="bg-gradient-to-r from-rose-500 to-purple-500 h-full w-[34%] rounded-full"></div>
-              </div>
-            </div>
+            {computeWardMetrics(issues).slice(0, 4).map((w) => {
+              const barColor =
+                w.healthScore >= 75
+                  ? 'from-emerald-500 to-teal-500'
+                  : w.healthScore >= 55
+                    ? 'from-cyan-500 to-blue-500'
+                    : w.healthScore >= 35
+                      ? 'from-amber-500 to-orange-500'
+                      : 'from-rose-500 to-purple-500';
+              const textColor =
+                w.healthScore >= 75
+                  ? 'text-emerald-400'
+                  : w.healthScore >= 55
+                    ? 'text-cyan-400'
+                    : w.healthScore >= 35
+                      ? 'text-amber-400'
+                      : 'text-rose-400';
+              return (
+                <div key={w.ward}>
+                  <div className="flex justify-between text-xs mb-1">
+                    <span className="text-slate-300 font-semibold">{w.ward}</span>
+                    <span className={`${textColor} font-bold`}>{w.healthScore}% health</span>
+                  </div>
+                  <div className="w-full bg-slate-950 h-2 rounded-full overflow-hidden border border-slate-800">
+                    <div
+                      className={`bg-gradient-to-r ${barColor} h-full rounded-full transition-all`}
+                      style={{ width: `${w.healthScore}%` }}
+                    ></div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
 

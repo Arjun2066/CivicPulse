@@ -2,16 +2,25 @@ import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import { CivicIssue } from '../types/issue';
 import type { CategoryFilter } from '../utils/viewState';
-import { Radio, Layers, Flame, MapPin } from 'lucide-react';
+import { Radio, Layers, Flame, MapPin, Map as MapIcon } from 'lucide-react';
 import { getHeatmapPoints, WeightedHeatmapLayer } from '../utils/heatmap';
+ feat/24-ward-geojson-choropleth
+import { buildIssuePopupHtml, buildIssueTooltipHtml, escapeHtml } from '../utils/sanitize';
+import { MUMBAI_WARDS_GEOJSON, WardFeatureProperties } from '../data/mumbaiWardsGeo';
+import { computeWardMetrics, getWardChoroplethColor } from '../utils/wardMetrics';
+
 import { buildIssuePopupHtml, buildIssueTooltipHtml } from '../utils/sanitize';
 import { EmptyState } from './EmptyState';
 
 import { groupNearby, type ViewportBounds } from '../utils/viewport';
+ main
 
 interface IssueMapProps {
   issues: CivicIssue[];
+  allIssues?: CivicIssue[];
   selectedIssueId: string | null;
+  selectedWard?: string;
+  onSelectWard?: (ward: string) => void;
   focusSelectedIssue: boolean;
   selectedCategoryFilter: CategoryFilter;
   onCategoryChange: (category: CategoryFilter) => void;
@@ -45,7 +54,10 @@ const CATEGORY_COLORS: Record<string, string> = {
 
 export const IssueMap: React.FC<IssueMapProps> = ({
   issues,
+  allIssues,
   selectedIssueId,
+  selectedWard = 'All Wards',
+  onSelectWard,
   focusSelectedIssue,
   selectedCategoryFilter,
   onCategoryChange,
@@ -68,6 +80,7 @@ export const IssueMap: React.FC<IssueMapProps> = ({
   const mapInstanceRef = useRef<L.Map | null>(null);
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
+  const wardGeoLayerRef = useRef<L.GeoJSON<WardFeatureProperties> | null>(null);
   const heatmapLayerRef = useRef<WeightedHeatmapLayer | null>(null);
   const pickedMarkerRef = useRef<L.Marker | null>(null);
 
@@ -76,6 +89,7 @@ export const IssueMap: React.FC<IssueMapProps> = ({
   const initialBounds = useRef(viewportBounds);
   const [mapStyle, setMapStyle] = useState<'dark' | 'satellite'>('dark');
   const [displayMode, setDisplayMode] = useState<'pins' | 'heatmap' | 'both'>('both');
+  const [showWardChoropleth, setShowWardChoropleth] = useState<boolean>(true);
 
   const apiKey = import.meta.env.VITE_MAP_API_KEY || 'T7nf6Xv8AjTAihJA5Zad';
 
@@ -127,6 +141,8 @@ export const IssueMap: React.FC<IssueMapProps> = ({
     mapInstanceRef.current = map;
 
     return () => {
+      wardGeoLayerRef.current?.remove();
+      wardGeoLayerRef.current = null;
       map.remove();
       mapInstanceRef.current = null;
     };
@@ -187,6 +203,69 @@ export const IssueMap: React.FC<IssueMapProps> = ({
       map.setView([pickedLocation.lat, pickedLocation.lng], 15, { animate: true });
     }
   }, [pickedLocation]);
+
+  // Render Mumbai Ward GeoJSON Choropleth Layer
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+
+    if (wardGeoLayerRef.current) {
+      wardGeoLayerRef.current.remove();
+      wardGeoLayerRef.current = null;
+    }
+
+    if (!showWardChoropleth) return;
+
+    const metricsByWard = new Map(
+      computeWardMetrics(allIssues ?? issues).map((m) => [m.ward, m])
+    );
+
+    const geoLayer = L.geoJSON<WardFeatureProperties>(
+      MUMBAI_WARDS_GEOJSON as GeoJSON.FeatureCollection<GeoJSON.Polygon, WardFeatureProperties>,
+      {
+        style: (feature) => {
+          const wardName = feature?.properties?.name ?? '';
+          const metric = metricsByWard.get(wardName);
+          const isSelected = selectedWard === wardName;
+          const color = getWardChoroplethColor(metric?.healthScore ?? 100, metric?.total ?? 0);
+          return {
+            color: isSelected ? '#ffffff' : color,
+            weight: isSelected ? 2.5 : 1.5,
+            opacity: isSelected ? 0.95 : 0.65,
+            fillColor: color,
+            fillOpacity: isSelected ? 0.28 : 0.14,
+            dashArray: isSelected ? undefined : '4 4',
+          };
+        },
+        onEachFeature: (feature, layer) => {
+          const wardName = feature.properties.name;
+          const metric = metricsByWard.get(wardName);
+          const health = metric?.healthScore ?? 100;
+          const resolved = metric?.resolved ?? 0;
+          const pending = metric?.pending ?? 0;
+
+          layer.bindTooltip(
+            `<div style="background: rgba(15, 23, 42, 0.95); color: #f8fafc; padding: 6px 10px; border-radius: 8px; font-size: 11px; border: 1px solid rgba(6, 182, 212, 0.35);">
+              <div style="font-weight: 700; color: #38bdf8;">${escapeHtml(wardName)}</div>
+              <div>Health: <strong>${health}%</strong> • ${resolved} resolved • ${pending} pending</div>
+            </div>`,
+            { sticky: true }
+          );
+
+          layer.on('click', (e: L.LeafletMouseEvent) => {
+            if (isPickingLocation) return;
+            L.DomEvent.stopPropagation(e);
+            if (onSelectWard) {
+              onSelectWard(selectedWard === wardName ? 'All Wards' : wardName);
+            }
+          });
+        },
+      }
+    ).addTo(map);
+
+    geoLayer.bringToBack();
+    wardGeoLayerRef.current = geoLayer;
+  }, [allIssues, issues, showWardChoropleth, selectedWard, onSelectWard, isPickingLocation]);
 
   // Render filtered pins and weighted heatmap points.
   useEffect(() => {
@@ -351,6 +430,18 @@ export const IssueMap: React.FC<IssueMapProps> = ({
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            aria-pressed={showWardChoropleth}
+            onClick={() => setShowWardChoropleth((prev) => !prev)}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition border inline-flex items-center gap-1.5 ${
+              showWardChoropleth
+                ? 'bg-cyan-600/20 text-cyan-300 border-cyan-500/40 shadow'
+                : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
+            }`}
+          >
+            <MapIcon className="h-3.5 w-3.5" /> Wards
+          </button>
         </div>
       </div>
 

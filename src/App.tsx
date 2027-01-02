@@ -333,7 +333,10 @@ const closeInspector = () => {
                 <div className="lg:col-span-8">
                   <IssueMap
                     issues={filteredIssues}
+                    allIssues={issues}
                     selectedIssueId={selectedIssueId}
+                    selectedWard={selectedWard}
+                    onSelectWard={ward => setView(previous => ({ ...previous, ward }))}
                     focusSelectedIssue={focusSelectedIssue}
                     selectedCategoryFilter={categoryFilter}
                     onCategoryChange={category => setView(previous => ({ ...previous, category }))}
@@ -358,6 +361,7 @@ const closeInspector = () => {
                 <div className="lg:col-span-4">
                   <DetailPanel
                     selectedIssue={selectedIssue}
+                    issues={issues}
                     isLoading={isInitialLoading || isInspectorPending}
                     onClose={closeInspector}
                     onUpvote={handleUpvote}
@@ -398,7 +402,7 @@ const closeInspector = () => {
             />
  main
           )}
-          {activeTab === 'leaderboards' && <WardLeaderboardView />}
+          {activeTab === 'leaderboards' && <WardLeaderboardView issues={issues} />}
           {activeTab === 'dispatch' && (
             <DispatchKanbanView
               issues={issues}
