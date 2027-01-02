@@ -12,7 +12,7 @@ import { IncidentFeedView } from './components/IncidentFeedView';
 import { WardLeaderboardView } from './components/WardLeaderboardView';
 import { DispatchKanbanView } from './components/DispatchKanbanView';
 import { AuditPrView } from './components/AuditPrView';
-import { parseViewState, serializeViewState } from './utils/viewState';
+import { matchesTimeframe, parseViewState, serializeViewState } from './utils/viewState';
 
 const STORAGE_KEY = 'civicpulse_mumbai_command_center_v3';
 
@@ -104,9 +104,11 @@ const closeInspector = () => {
 };
 
   // Filter issues
+  const now = Date.now();
   const filteredIssues = issues.filter(issue => {
     if (selectedWard !== 'All Wards' && issue.ward !== selectedWard) return false;
     if (severityFilter !== 'All' && issue.severity !== severityFilter) return false;
+    if (!matchesTimeframe(issue.createdAt, timeframe, now)) return false;
     if (searchQuery.trim() !== '') {
       const q = searchQuery.toLowerCase();
       const matchTitle = issue.title.toLowerCase().includes(q);
