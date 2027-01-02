@@ -64,6 +64,8 @@ export const DetailPanel: React.FC<DetailPanelProps> = ({
 
  fix/navigation-a11y-14
 
+ feat/15-photo-upload-preview
+
   // Invalidate pending draft cleanup before the next incident can be edited.
   useLayoutEffect(() => {
     commentRevision.current += 1;
@@ -73,12 +75,16 @@ export const DetailPanel: React.FC<DetailPanelProps> = ({
   }, [selectedIssue?.id]);
 
  main
+ main
   // Clear the share message after a short time
   useEffect(() => {
     if (!shareResult) return;
     const timer = setTimeout(() => setShareResult(null), 2000);
     return () => clearTimeout(timer);
   }, [shareResult]);
+
+ feat/15-photo-upload-preview
+  // Escape is handled centrally by App so dialogs take precedence.
 
  fix/navigation-a11y-14
   // Escape key clears selection
@@ -93,6 +99,7 @@ export const DetailPanel: React.FC<DetailPanelProps> = ({
   }, [onClose]);
 
   // Escape is handled centrally by App so dialogs take precedence.
+ main
  main
 
   if (isLoading) {
@@ -287,10 +294,12 @@ export const DetailPanel: React.FC<DetailPanelProps> = ({
             <X className="w-5 h-5" />
           </button>
         </div>
+ feat/15-photo-upload-preview
+
  fix/navigation-a11y-14
 
-
  main
+
       </div>
 
       <p className="text-xs text-slate-400 flex items-center gap-2">

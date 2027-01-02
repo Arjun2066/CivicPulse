@@ -25,12 +25,17 @@ import { IncidentFeedView } from './components/IncidentFeedView';
 import { WardLeaderboardView } from './components/WardLeaderboardView';
 import { DispatchKanbanView } from './components/DispatchKanbanView';
 import { AuditPrView } from './components/AuditPrView';
+ feat/15-photo-upload-preview
+import { parseViewState, serializeViewState } from './utils/viewState';
+import { persistReport } from './utils/reportStorage';
+
  feat/13-optional-fastapi-backend
 import { parseLoadingViewState, reconcileLoadedView, serializeViewState } from './utils/viewState';
 
 import { matchesTimeframe, parseViewState, serializeViewState } from './utils/viewState';
 
 import { withinViewport, type ViewportBounds } from './utils/viewport';
+ main
 
 const STORAGE_KEY = 'civicpulse_mumbai_command_center_v3';
  main
@@ -229,12 +234,33 @@ const closeInspector = () => {
     }));
   const handleAddEvidenceUrl = (id: string, url: string) => applyMutation(api.evidence(id, url));
 
+ feat/15-photo-upload-preview
+  const handleAddIssue = (issueData: Omit<CivicIssue, 'id' | 'createdAt' | 'upvotes' | 'comments'>) => {
+    const newId = `issue-${Date.now()}`;
+    const newIssue: CivicIssue = {
+      ...issueData,
+      id: newId,
+      upvotes: 1,
+      createdAt: new Date().toISOString(),
+      assignedContributor: 'SWoC Contributor Pool',
+      comments: []
+    };
+    const nextIssues = [newIssue, ...issues];
+    const result = persistReport(nextIssues, STORAGE_KEY);
+    if (result.ok === false) return result;
+
+    setIssues(nextIssues);
+    setSelectedIssueId(newId);
+    setActiveTab('map');
+    return result;
+
   const handleAddIssue = async (issueData: Omit<CivicIssue, 'id' | 'createdAt' | 'upvotes' | 'comments' | 'assignedContributor'>) => {
     const id = newId('issue');
     if (!await applyMutation(api.create({ ...issueData, id }))) return false;
     setSelectedIssueId(id);
     setActiveTab('map');
     return true;
+ main
   };
 
   const handlePickLocation = useCallback((lat: number, lng: number) => {

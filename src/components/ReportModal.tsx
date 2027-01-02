@@ -1,13 +1,19 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { X, MapPin, AlertTriangle, Image as ImageIcon, Sparkles, CheckCircle2 } from 'lucide-react';
+import React, { useState, useEffect, useRef, useId } from 'react';
+import { X, MapPin, AlertTriangle, Image as ImageIcon, Sparkles, CheckCircle2, Upload } from 'lucide-react';
 import { CivicIssue, IssueCategory, IssueSeverity } from '../types/issue';
 import { MUMBAI_WARDS } from '../data/seedIssues';
 import { checkProximityDuplicate } from '../utils/proximity';
+import { compressPhoto, type CompressedPhoto } from '../utils/photoUpload';
+import type { ReportSaveResult } from '../utils/reportStorage';
 
 interface ReportModalProps {
   isOpen: boolean;
   onClose: () => void;
+ feat/15-photo-upload-preview
+  onAddIssue: (issue: Omit<CivicIssue, 'id' | 'createdAt' | 'upvotes' | 'comments'>) => ReportSaveResult;
+
   onAddIssue: (issue: Omit<CivicIssue, 'id' | 'createdAt' | 'upvotes' | 'comments' | 'assignedContributor'>) => Promise<boolean>;
+ main
   existingIssues: CivicIssue[];
   isPickingLocation: boolean;
   setIsPickingLocation: (picking: boolean) => void;
@@ -44,6 +50,15 @@ export const ReportModal: React.FC<ReportModalProps> = ({
   const [lat, setLat] = useState<number>(19.1136);
   const [lng, setLng] = useState<number>(72.9062);
   const [imageUrl, setImageUrl] = useState('');
+  const [uploadedPhoto, setUploadedPhoto] = useState<(CompressedPhoto & { name: string }) | null>(null);
+  const [photoError, setPhotoError] = useState('');
+  const [submitError, setSubmitError] = useState('');
+  const [isCompressing, setIsCompressing] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const photoRequest = useRef(0);
+  const photoInputId = useId();
+  const photoHelpId = useId();
+  const photoUrlId = useId();
   const [reporter, setReporter] = useState('');
   const [severity, setSeverity] = useState<IssueSeverity>('high');
 
@@ -74,8 +89,11 @@ export const ReportModal: React.FC<ReportModalProps> = ({
   }, [lat, lng, category, existingIssues]);
 
   const dialogRef = useRef<HTMLDivElement>(null);
+ feat/15-photo-upload-preview
+
   const closeRef = useRef(onClose);
   useEffect(() => { closeRef.current = onClose; }, [onClose]);
+ main
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -90,12 +108,18 @@ export const ReportModal: React.FC<ReportModalProps> = ({
         return;
       }
       if (e.key !== 'Tab') return;
+ feat/15-photo-upload-preview
+      const items = Array.from(dialog.querySelectorAll<HTMLElement>('button, input, select, textarea'))
+        .filter(el => !el.matches(':disabled, [type=hidden], [tabindex="-1"]') && el.getClientRects().length > 0);
+      if (!items.length) return;
+
       const items = dialog.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)');
       if (items.length === 0) {
         e.preventDefault();
         dialog.focus();
         return;
       }
+ main
       const first = items[0], last = items[items.length - 1];
       const active = document.activeElement;
       if (!dialog.contains(active) || (!e.shiftKey && active === last)) {
@@ -112,6 +136,56 @@ export const ReportModal: React.FC<ReportModalProps> = ({
       target?.focus();
     };
   }, [isOpen]);
+  useEffect(() => () => {
+    photoRequest.current++;
+  }, []);
+
+  // Every selection has a generation; removing or replacing it invalidates
+  // pending image decoding/compression, even if it finishes much later.
+  const cancelPhotoRequest = () => {
+    photoRequest.current++;
+    setPhotoError('');
+    setIsCompressing(false);
+  };
+
+  const clearUploadedPhoto = () => {
+    cancelPhotoRequest();
+    setUploadedPhoto(null);
+  };
+
+  const choosePhoto = async (files: FileList | File[]) => {
+    if (!files.length) return;
+    const request = ++photoRequest.current;
+    setPhotoError('');
+    setSubmitError('');
+    if (files.length !== 1) {
+      setIsCompressing(false);
+      setPhotoError('Choose one photo at a time.');
+      return;
+    }
+    const file = files[0];
+    setIsCompressing(true);
+    try {
+      const compressed = await compressPhoto(file);
+      if (request !== photoRequest.current) return;
+      setUploadedPhoto({ ...compressed, name: file.name });
+      // A generated data URL stays separate from the editable URL field.
+      setImageUrl('');
+    } catch (error) {
+      if (request === photoRequest.current) {
+        setPhotoError(error instanceof Error ? error.message : 'Photo compression failed. Try another image.');
+      }
+    } finally {
+      if (request === photoRequest.current) setIsCompressing(false);
+    }
+  };
+
+  const usePhotoUrl = (url: string) => {
+    clearUploadedPhoto();
+    setImageUrl(url);
+    setSubmitError('');
+  };
+
   if (!isOpen) return null;
 
   const handleClose = () => { if (!savingRef.current) onClose(); };
@@ -124,11 +198,34 @@ export const ReportModal: React.FC<ReportModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+ feat/15-photo-upload-preview
+    if (!title.trim() || !description.trim() || isCompressing) return;
+
+    setSubmitError('');
+    const result = onAddIssue({
+      title,
+      description,
+      category,
+      status: 'reported',
+      ward,
+      landmark: landmark.trim() || 'Mumbai Junction',
+      lat,
+      lng,
+      imageUrl: uploadedPhoto?.dataUrl || imageUrl || 'https://images.unsplash.com/photo-1515162305285-0293e4767cc2?auto=format&fit=crop&w=800&q=80',
+      reporter: reporter.trim() || '@swoc_contributor',
+      severity
+    });
+    if (result.ok === false) {
+      setSubmitError(result.error);
+      return;
+    }
+
     if (savingRef.current || !title.trim() || !description.trim()) return;
     savingRef.current = true;
     setSaving(true);
     dialogRef.current?.focus();
     setSaveError(false);
+ main
 
     let saved = false;
     try {
@@ -156,6 +253,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
     setDescription('');
     setLandmark('');
     setImageUrl('');
+    clearUploadedPhoto();
     setReporter('');
     setPickedLocation(null);
     onClose();
@@ -324,6 +422,112 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                 </div>
               </div>
 
+ feat/15-photo-upload-preview
+          {/* Photo Evidence: direct upload or existing URL/presets */}
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+              <ImageIcon aria-hidden="true" className="w-4 h-4 text-purple-400" /> Photo Evidence (optional)
+            </p>
+            <div
+              onDragOver={event => {
+                event.preventDefault();
+                setIsDragging(true);
+              }}
+              onDragLeave={event => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsDragging(false);
+              }}
+              onDrop={event => {
+                event.preventDefault();
+                setIsDragging(false);
+                void choosePhoto(event.dataTransfer.files);
+              }}
+              className={`rounded-xl border border-dashed p-3 transition ${isDragging ? 'border-cyan-400 bg-cyan-500/10' : 'border-slate-700 bg-slate-950'}`}
+            >
+              <div className="flex items-center gap-2 text-xs font-medium text-slate-300">
+                <Upload aria-hidden="true" className="w-4 h-4 text-cyan-400" />
+                Drop a photo here or choose a file
+              </div>
+              <input
+                id={photoInputId}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+                aria-label="Photo Evidence (optional)"
+                aria-describedby={photoHelpId}
+                onChange={event => {
+                  if (event.target.files) void choosePhoto(event.target.files);
+                  // Allow selecting the same file again after a failed attempt.
+                  event.target.value = '';
+                }}
+                className="peer sr-only"
+              />
+              <label
+                htmlFor={photoInputId}
+                className="mt-2 inline-block cursor-pointer rounded-lg bg-cyan-600/20 px-3 py-2 text-xs font-semibold text-cyan-300 hover:bg-cyan-600/30 peer-focus-visible:outline peer-focus-visible:outline-cyan-400"
+              >
+                {uploadedPhoto ? 'Replace photo' : 'Choose photo'}
+              </label>
+              <p id={photoHelpId} className="mt-2 text-[11px] text-slate-400">
+                JPEG, PNG or WebP, up to 15 MB. Resized to at most 800 px and compressed locally.
+              </p>
+            </div>
+            {isCompressing && (
+              <div className="flex items-center justify-between gap-2">
+                <p role="status" className="text-xs text-cyan-300">Compressing photo…</p>
+                <button type="button" onClick={cancelPhotoRequest} className="text-xs text-slate-300 hover:text-white">
+                  Cancel upload
+                </button>
+              </div>
+            )}
+            {photoError && <p role="alert" className="text-xs text-amber-300">{photoError}</p>}
+            {uploadedPhoto && (
+              <div className="flex items-center gap-3 rounded-xl border border-slate-700 bg-slate-950 p-2">
+                <img
+                  src={uploadedPhoto.dataUrl}
+                  alt="Uploaded photo preview"
+                  className="h-20 w-24 shrink-0 rounded-lg object-contain bg-slate-900"
+                />
+                <div className="min-w-0 flex-1">
+                  <p role="status" className="truncate text-xs font-semibold" title={uploadedPhoto.name}>{uploadedPhoto.name}</p>
+                  <p className="text-[11px] text-slate-400">
+                    {uploadedPhoto.width} × {uploadedPhoto.height} · {Math.ceil(uploadedPhoto.bytes / 1024)} KB JPEG
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearUploadedPhoto();
+                    setSubmitError('');
+                  }}
+                  className="shrink-0 rounded-lg px-2 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/10 focus-visible:outline focus-visible:outline-rose-300"
+                >
+                  Remove
+                </button>
+              </div>
+            )}
+            <label htmlFor={photoUrlId} className="block text-xs font-semibold text-slate-300">
+              Or use a photo URL
+            </label>
+            <input
+              id={photoUrlId}
+              type="url"
+              value={imageUrl}
+              onChange={(e) => usePhotoUrl(e.target.value)}
+              placeholder="Paste image URL or choose preset below..."
+              className="w-full px-3.5 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs focus:outline-none focus:border-cyan-500 transition"
+            />
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              <span className="text-[11px] text-slate-500 self-center mr-1">Presets:</span>
+              {SAMPLE_IMAGES.map((img, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => usePhotoUrl(img.url)}
+                  className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-md text-[11px] border border-slate-700 transition"
+                >
+                  {img.name}
+                </button>
+              ))}
+
               {/* Proximity Warning */}
               {proximityWarning && proximityWarning.hasNearby && (
                 <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-start gap-2.5 text-amber-300 text-xs animate-fadeIn">
@@ -334,6 +538,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                   </div>
                 </div>
               )}
+ main
             </div>
 
             {/* Photo Evidence & Presets */}
@@ -362,6 +567,25 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                 ))}
               </div>
             </div>
+
+ feat/15-photo-upload-preview
+          {submitError && <p role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-300">{submitError}</p>}
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-800">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2.5 text-sm font-medium text-slate-400 hover:text-white transition"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isCompressing}
+              className="disabled:opacity-50 disabled:cursor-not-allowed px-6 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold text-sm rounded-xl shadow-lg shadow-cyan-500/25 transition flex items-center gap-2"
+            >
+              <CheckCircle2 className="w-4 h-4" /> Broadcast Incident
+            </button>
+          </div>
 
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1">
@@ -392,6 +616,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
               </button>
             </div>
           </fieldset>
+ main
         </form>
       </div>
     </div>
