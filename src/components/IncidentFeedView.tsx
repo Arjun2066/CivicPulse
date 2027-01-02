@@ -1,7 +1,13 @@
 import React from 'react';
+ feat/5-export-incidents
 import { CivicIssue, IssueCategory } from '../types/issue';
 import { ClipboardList, MapPin, ThumbsUp, ShieldCheck, Download } from 'lucide-react';
 import { downloadIssues } from '../utils/export';
+
+import { CivicIssue } from '../types/issue';
+import { ClipboardList, MapPin, ThumbsUp, ShieldCheck } from 'lucide-react';
+import { EmptyState } from './EmptyState';
+ main
 
 interface IncidentFeedViewProps {
   issues: CivicIssue[];
@@ -9,6 +15,7 @@ interface IncidentFeedViewProps {
   onClearCategory: () => void;
   onSelectIssue: (issue: CivicIssue) => void;
   onJumpToMap: () => void;
+  onResetFilters: () => void;
 }
 
 export const IncidentFeedView: React.FC<IncidentFeedViewProps> = ({
@@ -16,7 +23,8 @@ export const IncidentFeedView: React.FC<IncidentFeedViewProps> = ({
   categoryFilter,
   onClearCategory,
   onSelectIssue,
-  onJumpToMap
+  onJumpToMap,
+  onResetFilters
 }) => {
   return (
     <div className="space-y-4 animate-fadeIn select-none">
@@ -47,6 +55,7 @@ export const IncidentFeedView: React.FC<IncidentFeedViewProps> = ({
         </div>
 
         <div className="space-y-3">
+          <EmptyState show={issues.length === 0} onReset={onResetFilters} />
           {issues.map((i) => (
             <div
               key={i.id}

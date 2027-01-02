@@ -1,5 +1,10 @@
+ feat/5-export-incidents
 import React, { useState, useEffect, useTransition } from 'react';
 import { CivicIssue, IssueCategory, IssueStatus } from './types/issue';
+
+import React, { useState, useEffect, useTransition, useRef } from 'react';
+import { CivicIssue, IssueStatus } from './types/issue';
+ main
 import { INITIAL_ISSUES } from './data/seedIssues';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
@@ -12,6 +17,7 @@ import { IncidentFeedView } from './components/IncidentFeedView';
 import { WardLeaderboardView } from './components/WardLeaderboardView';
 import { DispatchKanbanView } from './components/DispatchKanbanView';
 import { AuditPrView } from './components/AuditPrView';
+import { matchesTimeframe, parseViewState, serializeViewState } from './utils/viewState';
 
 const STORAGE_KEY = 'civicpulse_mumbai_command_center_v3';
 
@@ -34,10 +40,18 @@ export default function App() {
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [isInspectorPending, startInspectorTransition] = useTransition();
   const [activeTab, setActiveTab] = useState<string>('map');
-  const [selectedIssueId, setSelectedIssueId] = useState<string | null>(issues[0]?.id || null);
+  const [view, setView] = useState(() =>
+    parseViewState(window.location.search, issues.map(issue => issue.id))
+  );
+  const [focusSelectedIssue, setFocusSelectedIssue] = useState(() =>
+    new URLSearchParams(window.location.search).has('issue')
+  );
+  const { issueId: selectedIssueId, ward: selectedWard, category, timeframe } = view;
+  const setSelectedIssueId = (issueId: string | null) => {
+    setFocusSelectedIssue(true);
+    setView(previous => ({ ...previous, issueId }));
+  };
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [selectedWard, setSelectedWard] = useState<string>('All Wards');
-  const [timeframe, setTimeframe] = useState<string>('All');
   const [severityFilter, setSeverityFilter] = useState<string>('All');
   const [categoryFilter, setCategoryFilter] = useState<IssueCategory | 'all'>('all');
 
@@ -58,15 +72,49 @@ export default function App() {
     setIsInitialLoading(false);
   }, []);
 
+  // Replace rather than push so filter changes don't create extra history
+  // entries; keep the rest of the URL (including its hash) intact.
+  useEffect(() => {
+    const location = window.location;
+    const current = location.pathname + location.search + location.hash;
+    const next = serializeViewState(location, view);
+    if (current !== next) {
+      window.history.replaceState(window.history.state, '', next);
+    }
+  }, [view]);
+
+  useEffect(() => {
+    const restoreView = () => {
+      const restored = parseViewState(window.location.search, issues.map(issue => issue.id));
+      setView(restored);
+      setFocusSelectedIssue(true);
+      setActiveTab('map');
+    };
+    window.addEventListener('popstate', restoreView);
+    return () => window.removeEventListener('popstate', restoreView);
+  }, [issues]);
+
   const selectedIssue = issues.find(i => i.id === selectedIssueId) || null;
+  const inspectorOpener = useRef<HTMLElement | null>(null);
+
   const selectIssue = (issue: CivicIssue) => {
-    startInspectorTransition(() => setSelectedIssueId(issue.id));
-  };
+  inspectorOpener.current = document.activeElement as HTMLElement;
+  startInspectorTransition(() => setSelectedIssueId(issue.id));
+};
+
+const closeInspector = () => {
+  setSelectedIssueId(null);
+  const el = inspectorOpener.current;
+  if (el && el !== document.body && el.isConnected) el.focus();
+  else document.getElementById('incident-search')?.focus();
+};
 
   // Filter issues
+  const now = Date.now();
   const filteredIssues = issues.filter(issue => {
     if (selectedWard !== 'All Wards' && issue.ward !== selectedWard) return false;
     if (severityFilter !== 'All' && issue.severity !== severityFilter) return false;
+    if (!matchesTimeframe(issue.createdAt, timeframe, now)) return false;
     if (searchQuery.trim() !== '') {
       const q = searchQuery.toLowerCase();
       const matchTitle = issue.title.toLowerCase().includes(q);
@@ -78,10 +126,20 @@ export default function App() {
     return true;
   });
 
+ feat/5-export-incidents
   // The map applies the category itself so that its chip counts stay correct.
   const feedIssues = filteredIssues.filter(
     issue => categoryFilter === 'all' || issue.category === categoryFilter
   );
+
+  cost resetFilters = () => {
+    setView(previous => ({ ...previous, ward: 'All Wards', category: 'all', timeframe: 'All' }));
+    setSeverityFilter('All');
+    setSearchQuery('');
+    // The Reset button unmounts, so move focus somewhere useful.
+    document.getElementById('incident-search')?.focus();
+  };
+ main
 
   const handleUpvote = (id: string) => {
     setIssues(prev =>
@@ -139,9 +197,27 @@ export default function App() {
     setIsPickingLocation(false);
     setIsReportModalOpen(true);
   };
+    useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.repeat) return;
 
+      if (isReportModalOpen) return setIsReportModalOpen(false);
+      if (isPickingLocation) {
+        setIsPickingLocation(false);
+        return setIsReportModalOpen(true);
+      }
+      const el = e.target as HTMLElement;
+      if (el.matches('input, textarea, select')) return el.blur();
+      if (activeTab === 'map' && selectedIssueId) closeInspector();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex font-sans selection:bg-cyan-500 selection:text-slate-950 overflow-x-hidden">
+    <div
+      data-print-map={activeTab === 'map' ? 'true' : undefined}
+      className="min-h-screen bg-slate-950 text-slate-100 flex font-sans selection:bg-cyan-500 selection:text-slate-950 overflow-x-hidden"
+    >
       {/* Left Sidebar */}
       <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} />
 
@@ -152,9 +228,9 @@ export default function App() {
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           selectedWard={selectedWard}
-          onWardChange={setSelectedWard}
+          onWardChange={ward => setView(previous => ({ ...previous, ward }))}
           timeframe={timeframe}
-          onTimeframeChange={setTimeframe}
+          onTimeframeChange={timeframe => setView(previous => ({ ...previous, timeframe }))}
           severityFilter={severityFilter}
           onSeverityChange={setSeverityFilter}
           onOpenReportModal={() => setIsReportModalOpen(true)}
@@ -164,6 +240,14 @@ export default function App() {
         <div className="flex-1 p-6 space-y-6 overflow-y-auto">
           {activeTab === 'map' && (
             <>
+              <h1 className="hidden print:block text-2xl font-black tracking-tight border-b pb-3">
+                CivicPulse Ward Report
+              </h1>
+
+              <p className="hidden print:block text-xs font-semibold uppercase tracking-wider mb-2">
+                City-wide summary (all wards)
+              </p>
+
               {/* Executive KPI Metric Row */}
               <KpiMetricRow issues={issues} isLoading={isInitialLoading} />
 
@@ -173,12 +257,19 @@ export default function App() {
                   <IssueMap
                     issues={filteredIssues}
                     selectedIssueId={selectedIssueId}
+                    focusSelectedIssue={focusSelectedIssue}
+                    selectedCategoryFilter={category}
+                    onCategoryChange={category => setView(previous => ({ ...previous, category }))}
                     onSelectIssue={selectIssue}
                     isPickingLocation={isPickingLocation}
                     onPickLocation={handlePickLocation}
                     pickedLocation={pickedLocation}
+ feat/5-export-incidents
                     selectedCategoryFilter={categoryFilter}
                     onCategoryChange={setCategoryFilter}
+
+                    onResetFilters={resetFilters}
+ main
                   />
                 </div>
 
@@ -205,6 +296,7 @@ export default function App() {
               onClearCategory={() => setCategoryFilter('all')}
               onSelectIssue={selectIssue}
               onJumpToMap={() => setActiveTab('map')}
+              onResetFilters={resetFilters}
             />
           )}
           {activeTab === 'leaderboards' && <WardLeaderboardView />}

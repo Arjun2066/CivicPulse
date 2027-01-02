@@ -1,14 +1,15 @@
 import React, { useRef, useEffect } from 'react';
 import { Search, MapPin, Calendar, AlertCircle, PlusCircle, Bell } from 'lucide-react';
 import { MUMBAI_WARDS } from '../data/seedIssues';
+import { TIMEFRAMES, type Timeframe } from '../utils/viewState';
 
 interface TopBarProps {
   searchQuery: string;
   onSearchChange: (q: string) => void;
   selectedWard: string;
   onWardChange: (ward: string) => void;
-  timeframe: string;
-  onTimeframeChange: (t: string) => void;
+  timeframe: Timeframe;
+  onTimeframeChange: (t: Timeframe) => void;
   severityFilter: string;
   onSeverityChange: (s: string) => void;
   onOpenReportModal: () => void;
@@ -27,11 +28,12 @@ export const TopBar: React.FC<TopBarProps> = ({
 }) => {
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // Cmd+K shortcut listener
+    // Cmd+K shortcut listener
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        if (document.querySelector('[role="dialog"]')) return;
         searchInputRef.current?.focus();
       }
     };
@@ -64,6 +66,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
           <input
             ref={searchInputRef}
+            id="incident-search"
+            aria-label="Search incidents"
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
@@ -83,13 +87,11 @@ export const TopBar: React.FC<TopBarProps> = ({
             onChange={(e) => onWardChange(e.target.value)}
             className="bg-transparent focus:outline-none cursor-pointer text-slate-200"
           >
-            <option value="All Wards">All Mumbai Wards (24)</option>
-            <option value="S Ward (Bhandup)">S Ward (Bhandup)</option>
-            <option value="S Ward (Powai)">S Ward (Powai)</option>
-            <option value="L Ward (Kurla)">L Ward (Kurla)</option>
-            <option value="N Ward (Ghatkopar)">N Ward (Ghatkopar)</option>
-            <option value="T Ward (Mulund)">T Ward (Mulund)</option>
-            <option value="K East (Andheri)">K East (Andheri)</option>
+            {MUMBAI_WARDS.map(ward => (
+              <option key={ward} value={ward}>
+                {ward === 'All Wards' ? 'All Mumbai Wards (24)' : ward}
+              </option>
+            ))}
           </select>
         </div>
 
@@ -98,13 +100,17 @@ export const TopBar: React.FC<TopBarProps> = ({
           <Calendar className="w-3.5 h-3.5 text-blue-400 mr-2 shrink-0" />
           <select
             value={timeframe}
-            onChange={(e) => onTimeframeChange(e.target.value)}
+            onChange={(e) => {
+              const value = TIMEFRAMES.find(timeframe => timeframe === e.target.value);
+              if (value) onTimeframeChange(value);
+            }}
             className="bg-transparent focus:outline-none cursor-pointer text-slate-200"
           >
-            <option value="All">All Time</option>
-            <option value="Last 24h">Last 24h</option>
-            <option value="Last 7d">Last 7d</option>
-            <option value="Last 30d">Last 30d</option>
+            {TIMEFRAMES.map(timeframe => (
+              <option key={timeframe} value={timeframe}>
+                {timeframe === 'All' ? 'All Time' : timeframe}
+              </option>
+            ))}
           </select>
         </div>
 
@@ -129,6 +135,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       <div className="flex items-center gap-3">
         <button
           onClick={onOpenReportModal}
+          id="report-incident-btn"
           className="px-4 py-2 bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-cyan-500/25 transition flex items-center gap-2 active:scale-95"
         >
           <PlusCircle className="w-4 h-4" /> Report New Incident
