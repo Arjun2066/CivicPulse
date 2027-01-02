@@ -1,8 +1,12 @@
+ feat/8-viewport-clustering
+import React, { useState, useEffect, useTransition, useCallback } from 'react';
+
  feat/5-export-incidents
 import React, { useState, useEffect, useTransition } from 'react';
 import { CivicIssue, IssueCategory, IssueStatus } from './types/issue';
 
 import React, { useState, useEffect, useTransition, useRef } from 'react';
+ main
 import { CivicIssue, IssueStatus } from './types/issue';
  main
 import { INITIAL_ISSUES } from './data/seedIssues';
@@ -18,6 +22,8 @@ import { WardLeaderboardView } from './components/WardLeaderboardView';
 import { DispatchKanbanView } from './components/DispatchKanbanView';
 import { AuditPrView } from './components/AuditPrView';
 import { matchesTimeframe, parseViewState, serializeViewState } from './utils/viewState';
+
+import { withinViewport, type ViewportBounds } from './utils/viewport';
 
 const STORAGE_KEY = 'civicpulse_mumbai_command_center_v3';
 
@@ -46,14 +52,18 @@ export default function App() {
   const [focusSelectedIssue, setFocusSelectedIssue] = useState(() =>
     new URLSearchParams(window.location.search).has('issue')
   );
-  const { issueId: selectedIssueId, ward: selectedWard, category, timeframe } = view;
+  const { issueId: selectedIssueId, ward: selectedWard, category: categoryFilter, timeframe } = view;
   const setSelectedIssueId = (issueId: string | null) => {
     setFocusSelectedIssue(true);
     setView(previous => ({ ...previous, issueId }));
   };
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [severityFilter, setSeverityFilter] = useState<string>('All');
+feat/8-viewport-clustering
+  const [viewportBounds, setViewportBounds] = useState<ViewportBounds | null>(null);
+
   const [categoryFilter, setCategoryFilter] = useState<IssueCategory | 'all'>('all');
+ main
 
   const [isReportModalOpen, setIsReportModalOpen] = useState<boolean>(false);
   const [isPickingLocation, setIsPickingLocation] = useState<boolean>(false);
@@ -95,6 +105,11 @@ export default function App() {
   }, [issues]);
 
   const selectedIssue = issues.find(i => i.id === selectedIssueId) || null;
+ feat/8-viewport-clustering
+  const selectIssue = useCallback((issue: CivicIssue) => {
+    startInspectorTransition(() => setSelectedIssueId(issue.id));
+  }, [startInspectorTransition]);
+
   const inspectorOpener = useRef<HTMLElement | null>(null);
 
   const selectIssue = (issue: CivicIssue) => {
@@ -108,10 +123,12 @@ const closeInspector = () => {
   if (el && el !== document.body && el.isConnected) el.focus();
   else document.getElementById('incident-search')?.focus();
 };
+ main
 
   // Filter issues
   const now = Date.now();
   const filteredIssues = issues.filter(issue => {
+    if (!withinViewport(issue, viewportBounds)) return false;
     if (selectedWard !== 'All Wards' && issue.ward !== selectedWard) return false;
     if (severityFilter !== 'All' && issue.severity !== severityFilter) return false;
     if (!matchesTimeframe(issue.createdAt, timeframe, now)) return false;
@@ -126,6 +143,9 @@ const closeInspector = () => {
     return true;
   });
 
+ feat/8-viewport-clustering
+  const categoryIssues = filteredIssues.filter(issue => categoryFilter === 'all' || issue.category === categoryFilter);
+
  feat/5-export-incidents
   // The map applies the category itself so that its chip counts stay correct.
   const feedIssues = filteredIssues.filter(
@@ -139,6 +159,7 @@ const closeInspector = () => {
     // The Reset button unmounts, so move focus somewhere useful.
     document.getElementById('incident-search')?.focus();
   };
+ main
  main
 
   const handleUpvote = (id: string) => {
@@ -192,14 +213,18 @@ const closeInspector = () => {
     setActiveTab('map');
   };
 
-  const handlePickLocation = (lat: number, lng: number) => {
+  const handlePickLocation = useCallback((lat: number, lng: number) => {
     setPickedLocation({ lat, lng });
     setIsPickingLocation(false);
     setIsReportModalOpen(true);
+ feat/8-viewport-clustering
+  }, []);
+
   };
     useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.repeat) return;
+ main
 
       if (isReportModalOpen) return setIsReportModalOpen(false);
       if (isPickingLocation) {
@@ -249,7 +274,7 @@ const closeInspector = () => {
               </p>
 
               {/* Executive KPI Metric Row */}
-              <KpiMetricRow issues={issues} isLoading={isInitialLoading} />
+              <KpiMetricRow issues={categoryIssues} isLoading={isInitialLoading} scoped={!!viewportBounds || categoryFilter !== 'all' || selectedWard !== 'All Wards' || severityFilter !== 'All' || !!searchQuery.trim()} />
 
               {/* Main Split Workspace (65% Spatial Map / 35% Analytics & Inspector) */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -258,17 +283,22 @@ const closeInspector = () => {
                     issues={filteredIssues}
                     selectedIssueId={selectedIssueId}
                     focusSelectedIssue={focusSelectedIssue}
-                    selectedCategoryFilter={category}
+                    selectedCategoryFilter={categoryFilter}
                     onCategoryChange={category => setView(previous => ({ ...previous, category }))}
                     onSelectIssue={selectIssue}
                     isPickingLocation={isPickingLocation}
                     onPickLocation={handlePickLocation}
                     pickedLocation={pickedLocation}
+ feat/8-viewport-clustering
+                    viewportBounds={viewportBounds}
+                    onSearchArea={setViewportBounds}
+
  feat/5-export-incidents
                     selectedCategoryFilter={categoryFilter}
                     onCategoryChange={setCategoryFilter}
 
                     onResetFilters={resetFilters}
+ main
  main
                   />
                 </div>
@@ -290,6 +320,22 @@ const closeInspector = () => {
 
           {activeTab === 'analytics' && <AnalyticsView issues={issues} />}
           {activeTab === 'feed' && (
+ feat/8-viewport-clustering
+            <>
+              {(viewportBounds || categoryFilter !== 'all') && (
+                <div className="flex flex-wrap gap-3 items-center text-sm">
+                  <span role="status">{categoryIssues.length} matching incidents{viewportBounds ? ' in searched area' : ''}{categoryFilter !== 'all' ? ' · ' + categoryFilter : ''}</span>
+                  {viewportBounds && <button className="text-cyan-300 underline" onClick={() => setViewportBounds(null)}>Clear area filter</button>}
+                  {categoryFilter !== 'all' && <button className="text-cyan-300 underline" onClick={() => setView(previous => ({ ...previous, category: 'all' }))}>Clear category filter</button>}
+                </div>
+              )}
+              <IncidentFeedView
+                issues={categoryIssues}
+                onSelectIssue={selectIssue}
+                onJumpToMap={() => setActiveTab('map')}
+              />
+            </>
+
             <IncidentFeedView
               issues={feedIssues}
               categoryFilter={categoryFilter}
@@ -298,6 +344,7 @@ const closeInspector = () => {
               onJumpToMap={() => setActiveTab('map')}
               onResetFilters={resetFilters}
             />
+ main
           )}
           {activeTab === 'leaderboards' && <WardLeaderboardView />}
           {activeTab === 'dispatch' && (
