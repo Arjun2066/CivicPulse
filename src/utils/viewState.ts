@@ -44,6 +44,30 @@ export function parseViewState(search: string, issueIds: readonly string[]): Iss
   };
 }
 
+// Keep unresolved deep links while the initial server list is still loading.
+export type LoadingViewState = IssueViewState & { defaultIssue: boolean };
+
+export function parseLoadingViewState(
+  search: string, issueIds: readonly string[], loading: boolean
+): LoadingViewState {
+  const view = parseViewState(search, issueIds);
+  const requested = new URLSearchParams(search).get('issue');
+  return {
+    ...view,
+    issueId: loading && requested !== null ? requested || null : view.issueId,
+    defaultIssue: loading && requested === null
+  };
+}
+
+export function reconcileLoadedView(view: LoadingViewState, issueIds: readonly string[]): LoadingViewState {
+  return {
+    ...view,
+    issueId: view.defaultIssue ? issueIds[0] ?? null
+      : view.issueId !== null && issueIds.includes(view.issueId) ? view.issueId : null,
+    defaultIssue: false
+  };
+}
+
 export function serializeViewState(
   location: Pick<Location, 'pathname' | 'search' | 'hash'>,
   view: IssueViewState

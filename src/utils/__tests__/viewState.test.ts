@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
+ feat/13-optional-fastapi-backend
+import { parseViewState, serializeViewState, TIMEFRAMES, parseLoadingViewState, reconcileLoadedView } from '../viewState';
+
 import { matchesTimeframe, parseViewState, serializeViewState, TIMEFRAMES } from '../viewState';
+ main
 import { MUMBAI_WARDS } from '../../data/seedIssues';
 
 const ids = ['issue-1', 'issue-2', 'issue special/?'];
@@ -85,6 +89,36 @@ describe('deep-linked view state', () => {
   });
 });
 
+ feat/13-optional-fastapi-backend
+
+describe('initial API view reconciliation', () => {
+  it('preserves changed filters and an explicitly selected incident', () => {
+    const initial = parseLoadingViewState('', ids, true);
+    const changed = { ...initial, ward: 'L Ward (Kurla)', category: 'waterlogging' as const,
+      timeframe: 'Last 7d' as const, issueId: ids[1], defaultIssue: false };
+    expect(reconcileLoadedView(changed, ids)).toEqual(changed);
+  });
+
+  it('preserves a server-only deep link and filters after popstate', () => {
+    const restored = parseLoadingViewState('?issue=server-only&category=garbage', ids, true);
+    expect(reconcileLoadedView(restored, ['server-only'])).toMatchObject({
+      issueId: 'server-only', category: 'garbage', defaultIssue: false
+    });
+  });
+
+  it('validates stale selections but does not reopen an explicitly closed inspector', () => {
+    const restored = parseLoadingViewState('?issue=missing&category=pothole', ids, true);
+    expect(reconcileLoadedView(restored, ids)).toMatchObject({ issueId: null, category: 'pothole' });
+    const closed = { ...parseLoadingViewState('', ids, true), issueId: null, defaultIssue: false };
+    expect(reconcileLoadedView(closed, ids).issueId).toBeNull();
+  });
+
+  it('uses the first server incident only when no explicit selection was made', () => {
+    const initial = parseLoadingViewState('', ids, true);
+    expect(reconcileLoadedView(initial, ['first-server']).issueId).toBe('first-server');
+    expect(reconcileLoadedView(initial, []).issueId).toBeNull();
+  });
+
 describe('matchesTimeframe', () => {
   const now = Date.parse('2026-06-15T12:00:00.000Z');
   const isoOffset = (ms: number) => new Date(now + ms).toISOString();
@@ -118,4 +152,5 @@ describe('matchesTimeframe', () => {
       expect(matchesTimeframe(isoOffset(hour), timeframe, now)).toBe(false);
     }
   );
+ main
 });
